@@ -23,10 +23,14 @@ def numbers(record):
     values=[record.get('msisdn')] if record.get('msisdn') else []
     additional=record.get('msisdn_list') or []
     if isinstance(additional,str):
-        try:additional=json.loads(additional)
+        text=additional;parsed=None
+        try:parsed=json.loads(text)
         except (ValueError,TypeError):
-            try:additional=ast.literal_eval(additional)
-            except (ValueError,SyntaxError):additional=[part.strip() for part in additional.split(',') if part.strip()]
+            try:parsed=ast.literal_eval(text)
+            except (ValueError,SyntaxError):pass
+        # A single number ("5231231") parses as an int; only a parsed list is a
+        # list. Anything else is the legacy comma-separated form.
+        additional=list(parsed) if isinstance(parsed,(list,tuple)) else [part.strip() for part in text.split(',') if part.strip()]
     if not isinstance(additional,(list,tuple)):raise ValueError('msisdn_list must be a list or comma-separated numbers')
     return list(dict.fromkeys(e164(value) for value in values+list(additional) if value))
 
