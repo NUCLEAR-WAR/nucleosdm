@@ -27,7 +27,12 @@ def test_last_registered_impi_releases_assignment_despite_other_pending_challeng
     state=snapshot(d)
     assert state['scscf'] is None and state['realm'] is None and state['peer'] is None
     assert state['registered_at'] is None
-    assert state['groups']['voice']=={'state':'not_registered','registered':[],'pending':[],'known_private':[]}
+    # A fully released set leaves no runtime row (CxRepository.save); the
+    # set reads as not registered, with nothing pending.
+    assert repo.group(state,'voice')=={'state':'not_registered','registered':[],'pending':[]}
+    with repo.engine.connect() as c:
+        assert c.scalar(select(func.count()).select_from(repo.states).where(
+            repo.states.c.ims_subscriber_id==profiles[0][0]['ims_subscriber_id']))==0
     with repo.engine.connect() as c:
         row=c.execute(select(repo.ims).where(repo.ims.c.ims_subscriber_id==profiles[0][0]['ims_subscriber_id'])).mappings().one()
         assert all(row[field] is None for field in ('scscf','scscf_realm','scscf_peer','scscf_timestamp'))

@@ -13,12 +13,8 @@ def test_outbound_routing_is_irs_scoped():
 
 def test_reconciliation_only_releases_selected_group():
     src=(ROOT/'lib/cx_rtr_reconcile.py').read_text()
-    assert 'repo.release_group(current, registration_set)' in src
     assert "current['scscf'] = None" not in src
     assert "actual_group != expected_group" in src
 
-def test_cx_routing_is_irs_scoped():
-    src=(ROOT/'lib/cx.py').read_text()
-    assert 'self.repo.assigned_server(state,' in src
-    assert 'self.repo.assign_group(state,' in src
-    assert 'self.repo.release_group(state,' in src
+# The S-CSCF is assigned to the IMS subscription, not to a registration set
+# (TS 29.228 V19.2.0 6.1.1.1, 7.4); per-set S-CSCF assignment is not a goal.

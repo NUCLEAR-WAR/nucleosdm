@@ -23,7 +23,7 @@ def test_identity_relationship_validation_exists():
 def test_registration_state_scope_requires_migration():
     s = source()
     assert "Table('ims_cx_state'" in s
-    # Known Stage 11 gap: subscriber-level S-CSCF, not per-IRS assignment.
+    # One S-CSCF per IMS subscription (TS 29.228 V19.2.0 6.1.1.1, 7.4).
     assert "Column('scscf',String(512))" in s
 
 def test_effective_userdata_selects_set():
