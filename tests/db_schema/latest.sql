@@ -22,6 +22,21 @@ CREATE TABLE apn (
 	sgw_address VARCHAR(50),
 	PRIMARY KEY (apn_id)
 );
+CREATE TABLE app_session (
+	app_session_id VARCHAR(128) NOT NULL,
+	created_at BIGINT NOT NULL,
+	decision_json TEXT NOT NULL,
+	dnn VARCHAR(100) NOT NULL,
+	id INTEGER NOT NULL,
+	owner_nf VARCHAR(255),
+	policy_id VARCHAR(128) NOT NULL,
+	qos_reference VARCHAR(128) NOT NULL,
+	request_json TEXT NOT NULL,
+	ue_ipv4 VARCHAR(64) NOT NULL,
+	updated_at BIGINT NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (app_session_id)
+);
 CREATE TABLE auc (
 	adm1 VARCHAR(20),
 	algo VARCHAR(20),
@@ -52,6 +67,24 @@ CREATE TABLE auc (
 	UNIQUE (iccid),
 	UNIQUE (imsi)
 );
+CREATE TABLE callback_outbox (
+	attempts INTEGER DEFAULT '0' NOT NULL,
+	callback VARCHAR(1024),
+	due DOUBLE NOT NULL,
+	id INTEGER NOT NULL,
+	last_error TEXT,
+	lease_token VARCHAR(64),
+	lease_until DOUBLE,
+	max_attempts INTEGER DEFAULT '8' NOT NULL,
+	nf_type VARCHAR(32) NOT NULL,
+	payload TEXT NOT NULL,
+	resource_id VARCHAR(255),
+	resource_kind VARCHAR(64),
+	service VARCHAR(128) NOT NULL,
+	status VARCHAR(16) DEFAULT 'pending' NOT NULL,
+	target VARCHAR(1024) NOT NULL,
+	PRIMARY KEY (id)
+);
 CREATE TABLE charging_rule (
 	arp_preemption_capability BOOLEAN,
 	arp_preemption_vulnerability BOOLEAN,
@@ -74,6 +107,16 @@ CREATE TABLE database_schema_version (
 	date DATETIME DEFAULT CURRENT_TIMESTAMP,
 	upgrade_id INTEGER NOT NULL,
 	PRIMARY KEY (upgrade_id)
+);
+CREATE TABLE dnn_pcc_rule (
+	CONSTRAINT uq_dnn_pcc_rule UNIQUE (dnn, sst, sd, pcc_rule_id),
+	dnn VARCHAR(100) NOT NULL,
+	id INTEGER NOT NULL,
+	pcc_rule_id INTEGER NOT NULL,
+	sd VARCHAR(6),
+	sst INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(pcc_rule_id) REFERENCES pcc_rule (id)
 );
 CREATE TABLE eir (
 	eir_id INTEGER NOT NULL,
@@ -170,6 +213,66 @@ CREATE TABLE operation_log (
 	FOREIGN KEY(imsi_imei_history_id) REFERENCES eir_history (imsi_imei_history_id),
 	FOREIGN KEY(subscriber_attributes_id) REFERENCES subscriber_attributes (subscriber_attributes_id)
 );
+CREATE TABLE pcc_rule (
+	enabled INTEGER DEFAULT '1' NOT NULL,
+	gbr_dl VARCHAR(32),
+	gbr_ul VARCHAR(32),
+	id INTEGER NOT NULL,
+	maxbr_dl VARCHAR(32),
+	maxbr_ul VARCHAR(32),
+	name VARCHAR(128) NOT NULL,
+	precedence INTEGER DEFAULT '100' NOT NULL,
+	qos_profile_id INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (name),
+	FOREIGN KEY(qos_profile_id) REFERENCES qos_profile (id)
+);
+CREATE TABLE pcf_meta (
+	"key" VARCHAR(128) NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY ("key")
+);
+CREATE TABLE policy_association (
+	decision_json TEXT NOT NULL,
+	kind VARCHAR(32) NOT NULL,
+	owner_nf VARCHAR(255),
+	request_json TEXT NOT NULL,
+	resource_id VARCHAR(255) NOT NULL,
+	revision INTEGER DEFAULT '1' NOT NULL,
+	supi VARCHAR(64) NOT NULL,
+	updated_at DOUBLE NOT NULL,
+	PRIMARY KEY (kind, resource_id)
+);
+CREATE TABLE policy_audit (
+	created_at DOUBLE NOT NULL,
+	id INTEGER NOT NULL,
+	operation VARCHAR(64) NOT NULL,
+	resource_id VARCHAR(255),
+	resource_kind VARCHAR(32),
+	PRIMARY KEY (id)
+);
+CREATE TABLE qos_profile (
+	enabled INTEGER DEFAULT '1' NOT NULL,
+	five_qi INTEGER NOT NULL,
+	five_qi_priority_level INTEGER,
+	id INTEGER NOT NULL,
+	preempt_cap VARCHAR(32) NOT NULL,
+	preempt_vuln VARCHAR(32) NOT NULL,
+	priority_level INTEGER NOT NULL,
+	reference VARCHAR(128) NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (reference)
+);
+CREATE TABLE request_dedup (
+	body BLOB NOT NULL,
+	expires DOUBLE NOT NULL,
+	fingerprint VARCHAR(128) NOT NULL,
+	headers TEXT NOT NULL,
+	identity VARCHAR(255) NOT NULL,
+	resource_path VARCHAR(1024) NOT NULL,
+	status INTEGER NOT NULL,
+	PRIMARY KEY (identity)
+);
 CREATE TABLE roaming_network (
 	last_modified VARCHAR(100),
 	mcc VARCHAR(100),
@@ -203,6 +306,35 @@ CREATE TABLE serving_apn (
 	PRIMARY KEY (serving_apn_id),
 	FOREIGN KEY(subscriber_id) REFERENCES subscriber (subscriber_id) ON DELETE CASCADE,
 	FOREIGN KEY(apn) REFERENCES apn (apn_id) ON DELETE CASCADE
+);
+CREATE TABLE sm_policy_association (
+	CONSTRAINT uq_sm_policy_supi_pdu UNIQUE (supi, pdu_session_id),
+	access_type VARCHAR(32),
+	created_at BIGINT NOT NULL,
+	decision_json TEXT NOT NULL,
+	dnn VARCHAR(100) NOT NULL,
+	id INTEGER NOT NULL,
+	notification_uri VARCHAR(1024) NOT NULL,
+	owner_nf VARCHAR(255),
+	pdu_session_id INTEGER NOT NULL,
+	policy_id VARCHAR(128) NOT NULL,
+	rat_type VARCHAR(32),
+	request_json TEXT NOT NULL,
+	sd VARCHAR(6),
+	serving_nf_id VARCHAR(255),
+	sst INTEGER NOT NULL,
+	supi VARCHAR(64) NOT NULL,
+	ue_ipv4 VARCHAR(64),
+	updated_at BIGINT NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (policy_id)
+);
+CREATE TABLE spending_subscription (
+	location VARCHAR(1024) NOT NULL,
+	notif_id VARCHAR(255) NOT NULL,
+	status_json TEXT NOT NULL,
+	supi VARCHAR(64) NOT NULL,
+	PRIMARY KEY (supi)
 );
 CREATE TABLE subscriber (
 	apn_list VARCHAR(64) NOT NULL,
@@ -270,4 +402,157 @@ CREATE TABLE tft (
 	tft_string VARCHAR(100) NOT NULL,
 	PRIMARY KEY (tft_id)
 );
+CREATE TABLE udr_5g_amf_registration (
+	access_type VARCHAR(32),
+	amf_instance_id VARCHAR(255) NOT NULL,
+	dereg_callback_uri VARCHAR(1024),
+	guami_amf_id VARCHAR(16),
+	guami_mcc VARCHAR(3),
+	guami_mnc VARCHAR(3),
+	imsi VARCHAR(64) NOT NULL,
+	last_gnb_id VARCHAR(64),
+	last_mcc VARCHAR(3),
+	last_mnc VARCHAR(3),
+	last_nr_cell_id VARCHAR(64),
+	last_tac VARCHAR(16),
+	pei VARCHAR(128),
+	rat_type VARCHAR(32),
+	raw_json TEXT NOT NULL,
+	registered_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	PRIMARY KEY (imsi)
+);
+CREATE TABLE udr_5g_slice (
+	CONSTRAINT ck_udr_5g_slice_default CHECK (is_default IN (0,1)),
+	CONSTRAINT ck_udr_5g_slice_sst CHECK (sst BETWEEN 0 AND 255),
+	imsi VARCHAR(64) NOT NULL,
+	is_default INTEGER DEFAULT '0' NOT NULL,
+	sd VARCHAR(6) DEFAULT '' NOT NULL,
+	sst INTEGER NOT NULL,
+	PRIMARY KEY (imsi, sst, sd)
+);
+CREATE TABLE udr_5g_slice_apn (
+	CONSTRAINT ck_udr_5g_slice_apn_default CHECK (is_default IN (0,1)),
+	apn_id INTEGER NOT NULL,
+	arp_priority INTEGER,
+	five_qi INTEGER,
+	imsi VARCHAR(64) NOT NULL,
+	is_default INTEGER DEFAULT '0' NOT NULL,
+	pdu_session_type VARCHAR(16),
+	preemption_capability VARCHAR(32),
+	preemption_vulnerability VARCHAR(32),
+	priority_level INTEGER,
+	sd VARCHAR(6) DEFAULT '' NOT NULL,
+	session_ambr_dl BIGINT,
+	session_ambr_ul BIGINT,
+	ssc_mode INTEGER,
+	sst INTEGER NOT NULL,
+	PRIMARY KEY (imsi, sst, sd, apn_id),
+	FOREIGN KEY(imsi, sst, sd) REFERENCES udr_5g_slice (imsi, sst, sd) ON DELETE CASCADE
+);
+CREATE TABLE udr_5g_smf_registration (
+	access_type VARCHAR(32),
+	dnn VARCHAR(100),
+	imsi VARCHAR(64) NOT NULL,
+	pdu_session_id INTEGER NOT NULL,
+	plmn_mcc VARCHAR(3),
+	plmn_mnc VARCHAR(3),
+	raw_json TEXT NOT NULL,
+	registered_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	sd VARCHAR(6),
+	smf_instance_id VARCHAR(255) NOT NULL,
+	sst INTEGER,
+	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	PRIMARY KEY (imsi, pdu_session_id)
+);
+CREATE TABLE udr_auth_event_dedup (
+	event_id CHAR(64) NOT NULL,
+	imsi VARCHAR(18) NOT NULL,
+	PRIMARY KEY (imsi, event_id)
+);
+CREATE TABLE udr_data_subscriptions (
+	consumer_type VARCHAR(32) DEFAULT 'PCF' NOT NULL,
+	expiry DOUBLE NOT NULL,
+	id VARCHAR(255) NOT NULL,
+	journal_cursor BIGINT DEFAULT '0' NOT NULL,
+	owner VARCHAR(255),
+	request_json TEXT NOT NULL,
+	snapshots TEXT NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE TABLE udr_journal_clock (
+	CONSTRAINT ck_udr_journal_clock_singleton CHECK (singleton=1),
+	last_id BIGINT NOT NULL,
+	singleton INTEGER NOT NULL,
+	PRIMARY KEY (singleton)
+);
+CREATE TABLE udr_json_resources (
+	dataset VARCHAR(128) NOT NULL,
+	revision BIGINT DEFAULT '1' NOT NULL,
+	updated DOUBLE NOT NULL,
+	uri VARCHAR(512) NOT NULL,
+	value_json TEXT NOT NULL,
+	PRIMARY KEY (uri)
+);
+CREATE TABLE udr_notify_outbox (
+	attempts INTEGER DEFAULT '0' NOT NULL,
+	due DOUBLE NOT NULL,
+	id INTEGER NOT NULL,
+	last_error TEXT,
+	lease_token VARCHAR(64),
+	lease_until DOUBLE,
+	payload TEXT NOT NULL,
+	status VARCHAR(16) DEFAULT 'pending' NOT NULL,
+	subscription_id VARCHAR(255) NOT NULL,
+	target VARCHAR(1024) NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE TABLE udr_resource_journal (
+	created DOUBLE NOT NULL,
+	id INTEGER NOT NULL,
+	new_json TEXT,
+	old_json TEXT,
+	uri VARCHAR(512) NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE TABLE udr_resource_outbox (
+	attempts INTEGER DEFAULT '0' NOT NULL,
+	callback VARCHAR(1024) NOT NULL,
+	consumer VARCHAR(255) NOT NULL,
+	due DOUBLE NOT NULL,
+	id INTEGER NOT NULL,
+	last_error TEXT,
+	lease_token VARCHAR(64),
+	lease_until DOUBLE,
+	payload TEXT NOT NULL,
+	status VARCHAR(16) DEFAULT 'pending' NOT NULL,
+	sub_id VARCHAR(255) NOT NULL,
+	target VARCHAR(1024) NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE TABLE udr_resource_subscriptions (
+	collection VARCHAR(255) NOT NULL,
+	consumer VARCHAR(255) NOT NULL,
+	expiry DOUBLE NOT NULL,
+	id VARCHAR(255) NOT NULL,
+	journal_cursor BIGINT DEFAULT '0' NOT NULL,
+	owner VARCHAR(255),
+	request_json TEXT NOT NULL,
+	snapshots TEXT NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE TABLE udr_resource_versions (
+	revision BIGINT NOT NULL,
+	uri VARCHAR(512) NOT NULL,
+	PRIMARY KEY (uri)
+);
+CREATE TABLE udr_schema_version (
+	id INTEGER NOT NULL,
+	version INTEGER NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE INDEX idx_udr_5g_smf_imsi ON udr_5g_smf_registration (imsi);
+CREATE INDEX udr_json_dataset ON udr_json_resources (dataset, uri);
+CREATE INDEX idx_sm_policy_ipv4 ON sm_policy_association (ue_ipv4);
+CREATE INDEX idx_policy_supi ON policy_association (kind, supi);
 COMMIT;
