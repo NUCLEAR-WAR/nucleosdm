@@ -142,7 +142,7 @@ class SSController(GsupController):
         try:
             _, data = USSD.decode("Component", ussd_data)
             return data.get("invokeID") if isinstance(data, dict) else None
-        except Exception:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError):
             return None
 
     async def _send_error(self, peer, message, invoke_id, error_code):

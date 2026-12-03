@@ -107,7 +107,7 @@ class DiameterAsync:
                 #print(f"[AVP VALIDATION] Failed to validate due to invalid length: {data}")
                 return False
             return True
-        except Exception as e:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
             return False
 
 
@@ -165,6 +165,7 @@ class DiameterAsync:
         try:
             return decode_avps(data)
         except Exception:
+            await self.logTool.logAsync(service='Diameter', level="warning", message=f"[lib/diameterAsync.py] [decodeAvpPacket] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return []
 
     async def getPeerType(self, originHost: str) -> str:
@@ -175,7 +176,7 @@ class DiameterAsync:
                     if peer in originHost.lower():
                         return peer
                 
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 return ''
 
     async def getConnectedPeersByType(self, peerType: str) -> list:
@@ -195,6 +196,7 @@ class DiameterAsync:
                 return filteredConnectedPeers
 
             except Exception as e:
+                await self.logTool.logAsync(service='Diameter', level="warning", message=f"[lib/diameterAsync.py] [getConnectedPeersByType] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 return []
 
     async def getDiameterMessageType(self, binaryData: str) -> dict:
@@ -214,7 +216,7 @@ class DiameterAsync:
                 else:
                     response['inbound'] = diameterApplication["responseAcronym"]
                     response['outbound'] = diameterApplication["requestAcronym"]
-            except Exception as e:
+            except AssertionError as e:
                 continue
         
         return response
@@ -234,7 +236,7 @@ class DiameterAsync:
                 if 'flags' in diameterApplication:
                     assert(str(packet_vars["flags"]) == str(diameterApplication["flags"]))
                 response = diameterApplication["responseMethod"](packet_vars, avps)
-            except Exception as e:
+            except AssertionError as e:
                 continue
         
         return response

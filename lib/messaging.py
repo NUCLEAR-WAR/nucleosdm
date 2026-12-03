@@ -1,7 +1,26 @@
 # Copyright 2023-2024 David Kneipp <david@davidkneipp.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import logging
 from redis import Redis
 import time, json, uuid, traceback
+
+_FAILURES = {}
+
+
+def redis_failure(operation, interval=10.0):
+    """Record a failed Redis operation (finding B7). The queues carry the
+    Diameter traffic, so a failure must be visible, but a Redis outage would
+    otherwise log on every poll: one entry per operation per interval, with
+    the number of failures since the last entry."""
+    now = time.monotonic()
+    last, count = _FAILURES.get(operation, (float('-inf'), 0))
+    count += 1
+    if now - last >= interval:
+        logging.getLogger('pyhss.redis').warning('Redis %s failed (%d time(s) since the last report)', operation, count, exc_info=True)
+        _FAILURES[operation] = (now, 0)
+    else:
+        _FAILURES[operation] = (last, count)
+
 
 def redis_auth():
     """Redis AUTH (ACL user and password) from redis.username / redis.password
@@ -64,6 +83,7 @@ class RedisMessaging:
                 self.redisClient.expire(queue, queueExpiry)
             return f'{message} stored in {queue} successfully.'
         except Exception as e:
+            redis_failure('sendMessage')
             return ''
 
     def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricInflux: dict={}, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=time.time_ns(), metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -94,6 +114,7 @@ class RedisMessaging:
                 self.redisClient.expire(queue, metricExpiry)
             return f'Succesfully stored metric called: {metricName}, with value of: {metricType}'
         except Exception as e:
+            redis_failure('sendMetric')
             return ''
     
     def sendLogMessage(self, serviceName: str, logLevel: str, logTimestamp: int, message: str, logExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -108,6 +129,7 @@ class RedisMessaging:
                 self.redisClient.expire(queue, logExpiry)
             return f'{message} stored in {queue} successfully.'
         except Exception as e:
+            redis_failure('sendLogMessage')
             return ''
 
     def getMessage(self, queue: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -126,6 +148,7 @@ class RedisMessaging:
                     pass
             return message
         except Exception as e:
+            redis_failure('getMessage')
             return ''
 
     def getQueues(self, pattern: str='*', usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> list:
@@ -137,6 +160,7 @@ class RedisMessaging:
             allQueues = self.redisClient.scan_iter(match=pattern)
             return [x.decode() for x in allQueues]
         except Exception as e:
+            redis_failure('getQueues')
             return f"{traceback.format_exc()}"
 
     def getNextQueue(self, pattern: str='*', usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> dict:
@@ -148,6 +172,7 @@ class RedisMessaging:
             for nextQueue in self.redisClient.scan_iter(match=pattern):
                 return nextQueue.decode()
         except Exception as e:
+            redis_failure('getNextQueue')
             return {}
 
     def awaitMessage(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
@@ -159,6 +184,7 @@ class RedisMessaging:
             message =  self.redisClient.blpop(key)
             return tuple(data.decode() for data in message)
         except Exception as e:
+            redis_failure('awaitMessage')
             return ''
 
     def awaitBulkMessage(self, key: str, count: int=100, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
@@ -170,6 +196,7 @@ class RedisMessaging:
             message =  self.redisClient.blmpop(0, 1, key, direction='LEFT', count=count)
             return message
         except Exception as e:
+            redis_failure('awaitBulkMessage')
             print(traceback.format_exc())
             return ''
 
@@ -182,6 +209,7 @@ class RedisMessaging:
             self.redisClient.delete(queue)
             return True
         except Exception as e:
+            redis_failure('deleteQueue')
             return False
 
     def setValue(self, key: str, value: str, keyExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -195,6 +223,7 @@ class RedisMessaging:
                 self.redisClient.expire(key, keyExpiry)
             return f'{value} stored in {key} successfully.'
         except Exception as e:
+            redis_failure('setValue')
             return ''
 
     def getValue(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -209,6 +238,7 @@ class RedisMessaging:
             else:
                 return message
         except Exception as e:
+            redis_failure('getValue')
             return ''
 
     def getList(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> list:
@@ -223,6 +253,7 @@ class RedisMessaging:
             else:
                 return [result.decode() for result in allResults]
         except Exception as e:
+            redis_failure('getList')
             return []
 
     def RedisHGetAll(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
@@ -235,6 +266,7 @@ class RedisMessaging:
             data = self.redisClient.hgetall(key)
             return data
         except Exception as e:
+            redis_failure('RedisHGetAll')
             return ''
         
     def getAllHashData(self, name: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -257,6 +289,7 @@ class RedisMessaging:
                     decodedMessage[decodedKey] = decodedValue
             return decodedMessage
         except Exception as e:
+            redis_failure('getAllHashData')
             return ''
 
     def getHashValue(self, name: str, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -271,6 +304,7 @@ class RedisMessaging:
             else:
                 return message
         except Exception as e:
+            redis_failure('getHashValue')
             return ''
 
     def setHashValue(self, name: str, key: str, value: str, keyExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -284,6 +318,7 @@ class RedisMessaging:
                 self.redisClient.expire(key, int(keyExpiry))
             return f'{value} stored in {key} successfully.'
         except Exception as e:
+            redis_failure('setHashValue')
             return e
 
     def deleteHashKey(self, name: str, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -295,6 +330,7 @@ class RedisMessaging:
             self.redisClient.hdel(name, key)
             return f'Deleted {key} from {name} successfully.'
         except Exception as e:
+            redis_failure('deleteHashKey')
             return e
 
 if __name__ == '__main__':

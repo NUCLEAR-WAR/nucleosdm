@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Error handling (finding B7): no catch-all handler hides a fault any more. Of 202 bare `except:` / `except Exception` handlers that swallowed errors silently, those around AVP matching now catch only `AssertionError`, those around parsing and lookups catch only `IndexError`, `KeyError`, `ValueError`, `TypeError` and `AttributeError`, and the rest log a warning with the traceback (through `logTool` or `logging`) before carrying on as before. Redis failures in `messaging` / `messagingAsync` go through `redis_failure()`, which logs at most one entry per operation every 10 s with a failure count, so an outage cannot flood the log. `tools/exception_audit.py` lists any handler that neither re-raises, logs nor carries `# expected: <why>`; `tests/test_exception_audit.py` keeps the count at zero.
+
 - Diameter decoder (`lib/avp_decoder.py`): Grouped AVPs are recognised by code (RFC 6733, RFC 4006, Cx, Sh, S6a, Gx, Rx), unknown codes only when the whole payload is an exactly padded AVP list; nested groups keep their structure in `children` (`sub_avps` stays the flat list of descendants); there is no limit of 100 AVPs; a malformed AVP no longer spins in an exception loop.
 - Cx: an unknown identity no longer renders the iFC template of every subscription on every request: only subscriptions without an explicit profile are read, in one query, and a miss is remembered for `hss.cx.legacy_miss_cache_seconds` (30) until an IMS subscription changes.
 - Cx: a user data template without `PrivateID` gets it as the first element of `IMSSubscription` (TS 29.228 Annex A); before, it was appended after the service profiles.

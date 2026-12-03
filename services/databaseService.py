@@ -101,7 +101,8 @@ class DatabaseService:
                         await(self.redisDatabaseReadMessaging.sendMessage(queue=f'{tableName}', message=f"{recordId}:{recordJson}", queueExpiry=None, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='database'))
                 try:
                     self.safeClose(self.readSession)
-                except:
+                except Exception:
+                    await self.logTool.logAsync(service='Database', level="warning", message=f"[services/databaseService.py] [readDatabase] Unexpected error, handled: {traceback.format_exc()}")
                     pass
                 self.logTool.log(service='Database', level='debug', message=f"[Database] [readDatabase] Finished Read from database.", redisClient=self.redisLogMessaging)
                 await(asyncio.sleep(self.cacheReadInterval))
@@ -110,7 +111,8 @@ class DatabaseService:
                 self.logTool.log(service='Database', level='error', message=f"[Database] [readDatabase] Error: {traceback.format_exc()}", redisClient=self.redisLogMessaging)
                 try:
                     self.safeClose(self.readSession)
-                except:
+                except Exception:
+                    await self.logTool.logAsync(service='Database', level="warning", message=f"[services/databaseService.py] [readDatabase] Unexpected error, handled: {traceback.format_exc()}")
                     pass
                 await(asyncio.sleep(self.cacheReadInterval))
 

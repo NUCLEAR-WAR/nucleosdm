@@ -35,7 +35,7 @@ def ParsePython(filename):
                 for match in pattern.finditer(redis_name):
                     try:
                         vendor_id = match.group(1)
-                    except:
+                    except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                         pass
                     
                     try:
@@ -53,7 +53,7 @@ def ParsePython(filename):
                             oid = "0." + str(vendor_id) + "." + str(command_code) + ".1"
                             oid_dict[oid] = redis_name
 
-                    except:
+                    except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                         print("ERROR WITH " + str(redis_name))
                         sys.exit()
 

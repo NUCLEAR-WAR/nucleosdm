@@ -970,6 +970,7 @@ class Database:
                         target_item = target_class(**old_values_dict)
                         session.add(target_item)
                     except Exception as e:
+                        self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [rollback_last_change] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         return f"Error: Failed to recreate item with ID {last_operation.item_id} in {last_operation.table_name.upper()} table - {str(e)}"
 
                 rollback_message = (
@@ -1074,6 +1075,7 @@ class Database:
                         target_item = target_class(**old_values_dict)
                         session.add(target_item)
                     except Exception as e:
+                        self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [rollback_change_by_operation_id] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         return f"Error: Failed to recreate item with ID {last_operation.item_id} in {last_operation.table_name.upper()} table - {str(e)}"
 
                 rollback_message = (
@@ -1269,7 +1271,7 @@ class Database:
                     self.logTool.log(service='Database', level='debug', message="Key " + str(keys) + " is type DateTime with value: " + str(result[keys]) + " - Formatting to String", redisClient=self.redisMessaging)
                     try:
                         result[keys] = result[keys].strftime('%Y-%m-%dT%H:%M:%SZ')
-                    except Exception as e:
+                    except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                         result[keys] = str(result[keys])
         return result
 
@@ -1278,7 +1280,7 @@ class Database:
         for name_to_strip in names_to_strip:
             try:
                 result.pop(name_to_strip)
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
         return result 
 
@@ -1623,7 +1625,7 @@ class Database:
         result = result.__dict__
         try:
             result.pop('_sa_instance_state')
-        except:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError):
             pass
         result = self.Sanitize_Datetime(result)
         self.logTool.log(service='Database', level='debug', message="Returning IMS Subscriber Data: " + str(result), redisClient=self.redisMessaging)
@@ -1690,7 +1692,7 @@ class Database:
         for item in returnList:
             try:
                 item.pop('_sa_instance_state')
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 pass
         self.safe_close(session)
         return returnList
@@ -2139,7 +2141,8 @@ class Database:
                 session.commit()
                 objectData = self.GetObj(SUBSCRIBER, result.subscriber_id)
                 self.handleWebhook(objectData, 'PATCH')
-            except:
+            except Exception:
+                self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [update_subscriber_location] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 pass
 
             if propagate == True:
@@ -2211,6 +2214,7 @@ class Database:
                         result.serving_mme_timestamp = datetime.datetime.now(tz=timezone.utc)
                         serving_mme_timestamp_string = result.serving_mme_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 except Exception as e:
+                    self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [Update_Serving_MME] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     result.serving_mme_timestamp = datetime.datetime.now(tz=timezone.utc)
                     serving_mme_timestamp_string = result.serving_mme_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 result.serving_mme_realm = serving_mme_realm
@@ -2270,6 +2274,7 @@ class Database:
                         result.pcscf_timestamp = datetime.datetime.now(tz=timezone.utc)
                         pcscf_timestamp_string = result.pcscf_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 except Exception as e:
+                    self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [Update_Proxy_CSCF] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     result.pcscf_timestamp = datetime.datetime.now(tz=timezone.utc)
                     pcscf_timestamp_string = result.pcscf_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 result.pcscf_realm = pcscf_realm
@@ -2325,6 +2330,7 @@ class Database:
                         result.scscf_timestamp = datetime.datetime.now(tz=timezone.utc)
                         scscf_timestamp_string = result.scscf_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 except Exception as e:
+                    self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [Update_Serving_CSCF] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     result.scscf_timestamp = datetime.datetime.now(tz=timezone.utc)
                     scscf_timestamp_string = result.scscf_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
                 result.scscf_realm = scscf_realm
@@ -2446,6 +2452,7 @@ class Database:
                 serving_pgw_timestamp = datetime.datetime.now(tz=timezone.utc)
                 serving_pgw_timestamp_string = serving_pgw_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
         except Exception as e:
+            self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [Update_Serving_APN] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
             serving_pgw_timestamp = datetime.datetime.now(tz=timezone.utc)
             serving_pgw_timestamp_string = serving_pgw_timestamp.strftime('%Y-%m-%dT%H:%M:%SZ')
         serving_pgw_realm = serving_pgw_realm
@@ -2565,6 +2572,7 @@ class Database:
                     else:
                         apnDict['apns'][apnName] = {}
                 except Exception as e:
+                    self.logTool.log(service='Database', level="warning", message=f"[lib/database.py] [Get_Serving_APNs] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     apnDict['apns'][apnName] = {}
                     continue
             except Exception as E:
@@ -3008,11 +3016,11 @@ class Database:
                 result = self.Sanitize_Datetime(result)
                 try:
                     result['imsi'] = result['imsi_imei'].split(",")[0]
-                except:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                     continue
                 try:
                     result['imei'] = result['imsi_imei'].split(",")[1]
-                except:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                     continue                
                 result_array.append(result)
             self.safe_close(session)

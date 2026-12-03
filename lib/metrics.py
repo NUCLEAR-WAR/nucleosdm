@@ -1,3 +1,4 @@
+import logging
 # Copyright 2023-2024 David Kneipp <david@davidkneipp.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 class Metrics:
@@ -37,6 +38,7 @@ class Metrics:
                                                 metricLabels=metric['metricLabels'],
                                                 metricExpiry=60)
             except Exception as e:
+                logging.getLogger(__name__).warning("[lib/metrics.py] [initializeMetrics] Unexpected error, handled", exc_info=True)
                 print(e)
                 pass
         

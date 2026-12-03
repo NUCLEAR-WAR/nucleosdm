@@ -4,6 +4,7 @@
 
 No configured paths, addresses or domains are embedded in this module.
 """
+import logging
 from urllib.parse import urlsplit
 import json
 
@@ -68,6 +69,7 @@ def resolve_peer(diameter, assigned_scscf, peer_hint=None, debug=None):
             diagnostics['peer_registry_name'], diagnostics['peer_registry_prefix_hostname'],
             len(registry), candidates))
     except Exception as exc:
+        logging.getLogger(__name__).warning("[lib/cx_outbound_peer.py] [resolve_peer] Unexpected error, handled", exc_info=True)
         diagnostics['peer_lookup_result'] = 'registry_error'
         diagnostics['registry_error_type'] = type(exc).__name__
         log('peer registry read failed: %s' % type(exc).__name__, 'error')
@@ -87,6 +89,7 @@ def resolve_peer(diameter, assigned_scscf, peer_hint=None, debug=None):
     try:
         peer = diameter.getPeerByHostname(hostname=target)
     except Exception as exc:
+        logging.getLogger(__name__).warning("[lib/cx_outbound_peer.py] [resolve_peer] Unexpected error, handled", exc_info=True)
         diagnostics['peer_lookup_result'] = 'get_peer_exception'
         diagnostics['exception_type'] = type(exc).__name__
         log('getPeerByHostname failed: %s' % type(exc).__name__, 'error')

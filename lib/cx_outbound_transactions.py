@@ -5,6 +5,7 @@
 This polls the existing inbound diagnostic list. It MUST NOT be used as proof
 of subscriber deregistration until the peer's Result-Code is evaluated.
 """
+import logging
 import json
 import time
 from cx_outbound_correlation import matches_answer, header
@@ -28,6 +29,7 @@ def await_correlated_answer(diameter, operation, hostname, timeout=5.0, poll_int
                                  message='[CxOutbound] [%s] %s' % (operation, message),
                                  redisClient=diameter.redisMessaging)
         except Exception:
+            logging.getLogger(__name__).warning("[lib/cx_outbound_transactions.py] [debug] Unexpected error, handled", exc_info=True)
             pass  # Diagnostics must never interrupt a Diameter operation.
 
     debug('Resolving assigned S-CSCF=%r peer_hint=%r' % (hostname, peer_hint))

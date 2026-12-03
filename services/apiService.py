@@ -655,7 +655,8 @@ class PyHSS_SUBSCRIBER_Get(Resource):
                         CancellationType=1
                     )
                     print("Sent CLR via Peer " + str(data['serving_mme']))
-                except:
+                except Exception:
+                    logTool.log(service="API", level="warning", message=f"[services/apiService.py] [patch] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
                     print("No serving MME set - Not sending CLR")
             return data, 200
         except Exception as E:
@@ -1598,6 +1599,7 @@ class PyHSS_OAM_Reconcile_IMS(Resource):
                         if 'cscf' in keys:
                             response_dict[remote_HSS][keys] = response.json()[keys]
                 except Exception as E:
+                    logTool.log(service="API", level="warning", message=f"[services/apiService.py] [get] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
                     print("Exception pulling from " + str(remote_HSS) + " " + str(E))
                     response_dict[remote_HSS] = 'unreachable or failed'
             mismatch_list = []
@@ -1612,7 +1614,8 @@ class PyHSS_OAM_Reconcile_IMS(Resource):
                                 str(comparitor_hss) : response_dict[comparitor_hss]['scscf'],
                                 }
                             mismatch_list.append(mismatch_record)
-                    except:
+                    except Exception:
+                        logTool.log(service="API", level="warning", message=f"[services/apiService.py] [get] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
                         continue
             print("mismatch_list: " + str(mismatch_list))
             response_dict['mismatches'] = mismatch_list
@@ -1715,7 +1718,7 @@ class PyHSS_OAM_Get_PCRF_Subscriber_all_APN(Resource):
             #Remove the default APN from the list
             try:
                 apn_list.remove(str(subscriber_data['default_apn']))
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 print("Failed to remove default APN (" + str(subscriber_data['default_apn']) + " from APN List")
                 pass
             
@@ -1728,7 +1731,8 @@ class PyHSS_OAM_Get_PCRF_Subscriber_all_APN(Resource):
                 try:
                     serving_sub_final['apns'][str(apn_data['apn'])] = {}
                     serving_sub_final['apns'][str(apn_data['apn'])] = databaseClient.Sanitize_Datetime(databaseClient.Get_Serving_APN(subscriber_id=subscriber_data['subscriber_id'], apn_id=list_apn_id))
-                except:
+                except Exception:
+                    logTool.log(service="API", level="warning", message=f"[services/apiService.py] [get] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
                     serving_sub_final['apns'][str(apn_data['apn'])] = {}
                     print("Failed to get Serving APN for APN ID " + str(list_apn_id))
 
@@ -1755,7 +1759,7 @@ class PyHSS_OAM_Get_PCRF_Subscriber(Resource):
             #Remove the default APN from the list
             try:
                 apn_list.remove(str(subscriber_data['default_apn']))
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 print("Failed to remove default APN (" + str(subscriber_data['default_apn']) + " from APN List")
                 pass
             #Add default APN in first position
@@ -1784,7 +1788,8 @@ class PyHSS_PCRF_Get_Serving_APN_IP(Resource):
             serving_apn_final = {}
             try:
                 serving_apn = databaseClient.Get_Serving_APN_By_IP(str(ip_address))
-            except:
+            except Exception:
+                logTool.log(service="API", level="warning", message=f"[services/apiService.py] [get] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
                 serving_apn = None
             if serving_apn:
                 serving_apn_final = databaseClient.Sanitize_Datetime(serving_apn)
@@ -1863,7 +1868,7 @@ class PyHSS_PCRF_CLR_Subscriber(Resource):
             
             try:
                 servingMmePeer = subscriberData.get('serving_mme_peer').split(';')[0]
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 result = {"Result": "Error: Subscriber is not currently served by an MME"}
                 return result, 400
             
@@ -1888,6 +1893,7 @@ class PyHSS_PCRF_CLR_Subscriber(Resource):
             return result, 200
 
         except Exception as E:
+            logTool.log(service="API", level="warning", message=f"[services/apiService.py] [put] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
             print("Flask Exception: " + str(E))
             result = {"Result": f"Unahndled error: {E}"}
             return result, 500
@@ -1919,7 +1925,7 @@ class PyHSS_PCRF_PSCSF_Restoration_Subscriber(Resource):
             
             try:
                 servingMmePeer = subscriberData.get('serving_mme_peer').split(';')[0]
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 result = {"Result": "Error: Subscriber is not currently served by an MME"}
                 return result, 400
             
@@ -2306,6 +2312,7 @@ class PyHSS_Geored(Resource):
                                     prefixServiceName='metric')
             return response_data, 200
         except Exception as E:
+            logTool.log(service="API", level="warning", message=f"[services/apiService.py] [patch] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
             print(f"Exception when updating: {traceback.format_exc()}")
             response_json = {'result': 'Failed', 'Reason' : 'Internal error; see the API log', 'Partial Response Data' : str(response_data)}
             return response_json, 500
@@ -2317,7 +2324,7 @@ class PyHSS_Geored(Resource):
             for key in GeoRed_model:
                 geored_model_json[key] = 'string'
             return geored_model_json, 200
-        except Exception as E:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as E:
             print(f"Exception when returning geored schema: {traceback.format_exc()}")
             response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored Schema"}
             return response_json, 500
@@ -2332,7 +2339,7 @@ class PyHSS_Geored_Peers(Resource):
                 return {'result': 'Failed', 'Reason' : "Geored not enabled"}
             georedPeers = config.get('geored', {}).get('endpoints', [])
             return {'peers': georedPeers}, 200
-        except Exception as E:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as E:
             print("Exception when returning geored peers: " + str(E))
             response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored peers"}
             return response_json
@@ -2347,7 +2354,7 @@ class PyHSS_Geored_Webhooks(Resource):
                 return {'result': 'Failed', 'Reason' : "Webhooks not enabled"}
             georedWebhooks = config.get('webhooks', {}).get('endpoints', [])
             return {'endpoints': georedWebhooks}, 200
-        except Exception as E:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as E:
             print("Exception when returning geored webhooks: " + str(E))
             response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored webhooks"}
             return response_json
@@ -2380,6 +2387,7 @@ class PyHSS_Push_CLR(Resource):
 
             return {'result': f'Successfully queued CLR to {json_data["diameterPeer"]}'}, 200
         except Exception as E:
+            logTool.log(service="API", level="warning", message=f"[services/apiService.py] [put] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
             print("Exception when sending CLR: " + str(E))
             response_json = {'result': 'Failed', 'Reason' : "Unable to send CLR"}
             return response_json
@@ -2472,6 +2480,7 @@ def _cx_definition(ims_subscriber_id):
         with repo.engine.connect() as connection:
             return repo.definition(repo.record(ims_subscriber_id,connection),connection)
     except Exception:
+        logTool.log(service="API", level="warning", message=f"[services/apiService.py] [_cx_definition] Unexpected error, handled: {traceback.format_exc()}", redisClient=redisMessaging)
         return None
 
 
@@ -2559,7 +2568,9 @@ class ProvisionCxLiveIfc(Resource):
     def get(self,ims_subscriber_id,set_id):
         try:return _cx_json_safe(cxProvisioning.repo.live_ifc_get(ims_subscriber_id,set_id)),200
         except ValueError as error:return {'status':'invalid_request','reason':str(error)},409
-        except Exception:return {'status':'internal_error'},500
+        except Exception:
+            current_app.logger.exception('[CxLiveIFC] read failed')
+            return {'status':'internal_error'},500
 
     @auth_required
     def put(self,ims_subscriber_id,set_id):

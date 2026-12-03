@@ -1,6 +1,7 @@
 # Interactive Diameter Client
 # Copyright 2019-2023 Nick <nick@nickvsnetworking.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import logging
 import socket
 import sys
 import os
@@ -43,6 +44,7 @@ print("Connecting to " + str(hostname))
 try:
     clientsocket.connect((hostname,3868))
 except Exception as e:
+    logging.getLogger(__name__).warning("[tools/Diameter_client.py] [<module>] Unexpected error, handled", exc_info=True)
     print("Failed to connect to server - Error: " + str(e))
     sys.exit()
 
@@ -86,6 +88,7 @@ def ReadBuffer():
             print("User exited background loop")
             break                       
         except Exception as e:
+            logging.getLogger(__name__).warning("[tools/Diameter_client.py] [ReadBuffer] Unexpected error, handled", exc_info=True)
             time.sleep(0.1)
             continue
 

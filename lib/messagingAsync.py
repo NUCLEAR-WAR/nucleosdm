@@ -4,6 +4,7 @@ import asyncio
 import traceback
 import socket
 import redis.asyncio as redis
+from messaging import redis_failure
 import time, json, uuid
 
 class RedisMessagingAsync:
@@ -48,6 +49,7 @@ class RedisMessagingAsync:
                  await(self.redisClient.expire(queue, queueExpiry))
             return f'{message} stored in {queue} successfully.'
         except Exception as e:
+            redis_failure('sendMessage')
             return ''
 
     async def sendBulkMessage(self, queue: str, messageList: list, queueExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -68,6 +70,7 @@ class RedisMessagingAsync:
             return f'Messages stored in {queue} successfully.'
         
         except Exception as e:
+            redis_failure('sendBulkMessage')
             return ''
 
     async def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=time.time_ns(), metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -100,6 +103,7 @@ class RedisMessagingAsync:
                     sendMetricResult, expireKeyResult = await redisPipe.execute()
             return f'Succesfully stored metric called: {metricName}, with value of: {metricType}'
         except Exception as e:
+            redis_failure('sendMetric')
             return ''
 
     async def sendLogMessage(self, serviceName: str, logLevel: str, logTimestamp: int, message: str, logExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -117,6 +121,7 @@ class RedisMessagingAsync:
                 sendMessageResult, expireKeyResult = await redisPipe.execute()
             return f'{message} stored in {logQueueName} successfully.'
         except Exception as e:
+            redis_failure('sendLogMessage')
             return ''
 
     async def getMessage(self, queue: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -138,6 +143,7 @@ class RedisMessagingAsync:
                     pass
             return message
         except Exception as e:
+            redis_failure('getMessage')
             return ''
 
     async def getQueues(self, pattern: str='*', usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> list:
@@ -153,6 +159,7 @@ class RedisMessagingAsync:
             allQueues = [x.decode() for x in allQueuesBinary]
             return allQueues
         except Exception as e:
+            redis_failure('getQueues')
             print(traceback.format_exc())
             return []
     
@@ -166,6 +173,7 @@ class RedisMessagingAsync:
                 if nextQueue is not None:
                     return nextQueue.decode('utf-8')
         except Exception as e:
+            redis_failure('getNextQueue')
             print(e)
         return ''
 
@@ -178,6 +186,7 @@ class RedisMessagingAsync:
             message =  (await(self.redisClient.blpop(key)))
             return tuple(data.decode() for data in message)
         except Exception as e:
+            redis_failure('awaitMessage')
             return ''
 
     async def awaitBulkMessage(self, key: str, count: int=100, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
@@ -189,6 +198,7 @@ class RedisMessagingAsync:
             message = await(self.redisClient.blmpop(0, 1, key, direction='LEFT', count=count))
             return message
         except Exception as e:
+            redis_failure('awaitBulkMessage')
             print(traceback.format_exc())
             return ''
 
@@ -201,6 +211,7 @@ class RedisMessagingAsync:
             deleteQueueResult = await(self.redisClient.delete(queue))
             return True
         except Exception as e:
+            redis_failure('deleteQueue')
             return False
 
     async def setValue(self, key: str, value: str, keyExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -216,6 +227,7 @@ class RedisMessagingAsync:
                 setValueResult = await redisPipe.execute()
             return f'{value} stored in {key} successfully.'
         except Exception as e:
+            redis_failure('setValue')
             return traceback.format_exc()
 
     async def getValue(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -230,6 +242,7 @@ class RedisMessagingAsync:
             else:
                 return message
         except Exception as e:
+            redis_failure('getValue')
             return ''
 
     async def getAllHashData(self, name: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -252,6 +265,7 @@ class RedisMessagingAsync:
                     decodedMessage[decodedKey] = decodedValue
                     return decodedMessage
         except Exception as e:
+            redis_failure('getAllHashData')
             return ''
 
     async def getHashValue(self, name: str, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -266,6 +280,7 @@ class RedisMessagingAsync:
             else:
                 return message
         except Exception as e:
+            redis_failure('getHashValue')
             return ''
 
     async def setHashValue(self, name: str, key: str, value: str, keyExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -281,6 +296,7 @@ class RedisMessagingAsync:
                 setValueResult = await redisPipe.execute()
             return f'{value} stored in {key} successfully.'
         except Exception as e:
+            redis_failure('setHashValue')
             return e
 
     async def deleteHashKey(self, name: str, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
@@ -294,6 +310,7 @@ class RedisMessagingAsync:
                 deleteValueResult = await redisPipe.execute()
             return f'Deleted {key} from {name} successfully.'
         except Exception as e:
+            redis_failure('deleteHashKey')
             return e
 
     async def closeConnection(self) -> bool:

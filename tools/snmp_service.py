@@ -1,6 +1,7 @@
 # This SNMP service pulls stats written to Redis by PyHSS and presents them as SNMP
 # Copyright 2021 Nick <nick@nickvsnetworking.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import logging
 import sys
 
 #Pulled from https://stackoverflow.com/questions/58909285/how-to-add-variable-in-the-mib-tree
@@ -76,7 +77,8 @@ class AIR_hss_imsi_known_check_SQL_Fail(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('AIR_hss_imsi_known_check_SQL_Fail'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -85,7 +87,8 @@ class AIR_hss_imsi_known_check_IMSI_unattached_w_SIM(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('AIR_hss_imsi_known_check_IMSI_unattached_w_SIM'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -94,7 +97,8 @@ class AIR_hss_imsi_known_check_IMSI_Blocked(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('AIR_hss_imsi_known_check_IMSI_Blocked'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -103,7 +107,8 @@ class AIR_hss_get_subscriber_data_v2_v2_IMSI_Blocked(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('AIR_hss_get_subscriber_data_v2_v2_IMSI_Blocked'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -112,7 +117,8 @@ class AIR_general(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('AIR_general'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -121,7 +127,8 @@ class generate_avp_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('generate_avp_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -130,7 +137,8 @@ class generate_vendor_avp(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('generate_vendor_avp'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -139,7 +147,8 @@ class diameter_packet_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('diameter_packet_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -148,7 +157,8 @@ class diameter_packet_decode_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('diameter_packet_decode_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -157,7 +167,8 @@ class diameter_decode_avp_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('diameter_decode_avp_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -166,7 +177,8 @@ class Answer_257_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_257_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -175,7 +187,8 @@ class Answer_257_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_257_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -184,7 +197,8 @@ class Answer_280_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_280_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -193,7 +207,8 @@ class Answer_280_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_280_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -202,7 +217,8 @@ class Answer_282_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_282_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -211,7 +227,8 @@ class Answer_282_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_282_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -220,7 +237,8 @@ class Answer_16777251_316_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_316_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -229,7 +247,8 @@ class Answer_16777251_316_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_316_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -238,7 +257,8 @@ class Answer_16777251_318_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_318_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -247,7 +267,8 @@ class S6a_user_unknown_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('S6a_user_unknown_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -256,7 +277,8 @@ class S6a_resync_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('S6a_resync_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -265,7 +287,8 @@ class Answer_16777251_318_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_318_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -274,7 +297,8 @@ class Answer_16777251_321_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_321_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -283,7 +307,8 @@ class Answer_16777251_321_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_321_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -292,7 +317,8 @@ class Answer_16777251_323_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_323_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -301,7 +327,8 @@ class Answer_16777251_323_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777251_323_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -310,7 +337,8 @@ class Answer_16777238_272_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777238_272_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -319,7 +347,8 @@ class Answer_16777238_272_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777238_272_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -328,7 +357,8 @@ class Answer_16777216_300_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_300_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -337,7 +367,8 @@ class Answer_16777216_300_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_300_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -346,7 +377,8 @@ class Answer_16777216_301_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_301_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -355,7 +387,8 @@ class Answer_16777216_301_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_301_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -364,7 +397,8 @@ class Answer_16777216_302_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_302_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -373,7 +407,8 @@ class Answer_16777216_302_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_302_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -382,7 +417,8 @@ class Answer_16777216_303_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_303_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -391,7 +427,8 @@ class Answer_16777216_303_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_303_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -400,7 +437,8 @@ class Answer_16777216_304_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_304_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -409,7 +447,8 @@ class Answer_16777216_304_success_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777216_304_success_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 
@@ -418,7 +457,8 @@ class Answer_16777252_324_attempt_count(MibScalarInstance):
     def getValue(self, name, idx):
         try:
             return self.getSyntax().clone(redis_store.get('Answer_16777252_324_attempt_count'))
-        except:
+        except Exception:
+            logging.getLogger(__name__).warning("[tools/snmp_service.py] [getValue] Unexpected error, handled", exc_info=True)
             return self.getSyntax().clone(0)
     
 

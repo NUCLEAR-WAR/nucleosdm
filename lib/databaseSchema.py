@@ -1,5 +1,6 @@
 # Copyright 2025 sysmocom - s.f.m.c. GmbH <info@sysmocom.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import traceback
 import datetime
 import decimal
 import sys
@@ -84,6 +85,7 @@ class DatabaseSchema:
                 if result:
                     ret = result[0]
         except Exception:  # noqa: S110 - ignoring is fine; callers log on failure
+            self.logTool.log(service='Database', level="warning", message=f"[lib/databaseSchema.py] [get_version] Unexpected error, handled: {traceback.format_exc()}")
             pass
         return ret
 

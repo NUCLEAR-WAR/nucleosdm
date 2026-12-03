@@ -512,7 +512,7 @@ class Diameter:
             if int(len(data[16:]) / 2) < ((avpLength - 8)):
                 return False
             return True
-        except Exception as e:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
             return False
 
     def split_diameter_message(self, data) -> list:
@@ -662,7 +662,7 @@ class Diameter:
                 if peer in originHost.lower():
                     return peer
             return 'Unknown'
-        except Exception as e:
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
             return ''
     
     def decode_3gpp_user_location_info(self, hex_data):
@@ -736,7 +736,7 @@ class Diameter:
                     if diameterPeerType == 'Unknown':
                         try:
                             diameterPeerType = diameterPeer.PeerType
-                        except:
+                        except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                             diameterPeerType = "Unknown"
                     # If the peer matches the supplied type, and the peer is connected, add the matching peer type to filteredConnectedPeers.
                 if diameterPeerType.lower() == 'dra' and diameterPeer.Connected:
@@ -770,7 +770,7 @@ class Diameter:
                     if diameterPeerType == 'Unknown':
                         try:
                             diameterPeerType = diameterPeer.PeerType
-                        except:
+                        except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                             diameterPeerType = "Unknown"
                     # If the peer matches the supplied type, and the peer is connected, add the matching peer type to filteredConnectedPeers.
                 if diameterPeerType == requestedPeerType and diameterPeer.Connected:
@@ -788,6 +788,7 @@ class Diameter:
                     else:
                         return filteredConnectedPeers
             except Exception as e:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [getConnectedPeersByType] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 pass
 
             return filteredConnectedPeers
@@ -821,6 +822,7 @@ class Diameter:
                 else:
                     return {}
             except Exception as e:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [getPeerByHostname] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 return {}
 
         except Exception as e:
@@ -926,7 +928,7 @@ class Diameter:
                     response['inbound'] = diameterApplication["responseAcronym"]
                     response['outbound'] = diameterApplication["requestAcronym"]
                 self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] Matched message types: {response}", redisClient=self.redisMessaging)
-            except Exception as e:
+            except AssertionError as e:
                 continue
         return response
 
@@ -942,7 +944,7 @@ class Diameter:
             for diameterApplication in self.diameterRequestList:
                 try:
                     assert(requestType == diameterApplication["requestAcronym"])
-                except Exception as e:
+                except AssertionError as e:
                     continue
                 connectedPeer = self.getPeerByHostname(hostname=hostname)
                 peerIp = None
@@ -951,7 +953,7 @@ class Diameter:
                 try:
                     peerIp = connectedPeer.IpAddress
                     peerPort = connectedPeer.Port
-                except Exception as e:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                     pass
 
                 try:
@@ -985,14 +987,14 @@ class Diameter:
             for diameterApplication in self.diameterRequestList:
                 try:
                     assert(requestType == diameterApplication["requestAcronym"])
-                except Exception as e:
+                except AssertionError as e:
                     continue
                 connectedPeerList = self.getConnectedPeersByType(peerType=peerType)
                 for connectedPeer in connectedPeerList:
                     try:
                         peerIp = connectedPeer.IpAddress
                         peerPort = connectedPeer.Port
-                    except Exception as e:
+                    except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                         return ''
                     try:
                         request = diameterApplication["requestMethod"](**kwargs)
@@ -1013,6 +1015,7 @@ class Diameter:
                     self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [broadcastDiameterRequest] [{requestType}] Queueing for peer type: {peerType} on {peerIp}-{peerPort}", redisClient=self.redisMessaging)
             return connectedPeerList
         except Exception as e:
+            self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [broadcastDiameterRequest] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return ''
 
     def awaitDiameterRequestAndResponse(self, requestType: str, hostname: str, timeout: float=0.12, **kwargs) -> str:
@@ -1038,7 +1041,7 @@ class Diameter:
             for diameterApplication in self.diameterRequestList:
                 try:
                     assert(requestType == diameterApplication["requestAcronym"])
-                except Exception as e:
+                except AssertionError as e:
                     continue
                 connectedPeer = self.getPeerByHostname(hostname=hostname)
                 self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [awaitDiameterRequestAndResponse] [{requestType}] Sending request via connected peer {connectedPeer} from hostname {hostname}", redisClient=self.redisMessaging)
@@ -1177,7 +1180,7 @@ class Diameter:
                             self.logTool.log(service='HSS', level='error', message=f"[diameter.py] [generateDiameterResponse] [{diameterApplication.get('requestAcronym', '')}] Error generating response: {traceback.format_exc()}", redisClient=self.redisMessaging)
                             return ''
                         break
-                    except Exception as e:
+                    except AssertionError as e:
                         continue
 
                 self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_response_count_application_id_successful',
@@ -1193,6 +1196,7 @@ class Diameter:
                                     prefixServiceName='metric')
                 return response
             except Exception as e:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [generateDiameterResponse] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_response_count_application_id_fail',
                                                 metricType='counter', metricAction='inc',
                                                 metricLabels={
@@ -1218,7 +1222,7 @@ class Diameter:
             for diameterApplication in self.diameterRequestList:
                 try:
                     assert(requestType == diameterApplication["requestAcronym"])
-                except Exception as e:
+                except AssertionError as e:
                     continue
 
                 request = diameterApplication["requestMethod"](**kwargs)
@@ -1245,6 +1249,7 @@ class Diameter:
                 imsSubscriberDetails = self.database.Get_IMS_Subscriber(imsi=imsi)
                 self.logTool.log(service='AS', level='debug', message=f"[diameter.py] [validateImsSubscriber] IMS Subscriber validated based on IMSI OK", redisClient=self.redisMessaging)
         except Exception as e:
+            self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [validateImsSubscriber] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return False
         try:
             if msisdn is not None:
@@ -1254,6 +1259,7 @@ class Diameter:
                 imsSubscriberDetails = self.database.Get_IMS_Subscriber(msisdn=msisdn)
                 self.logTool.log(service='AS', level='debug', message=f"[diameter.py] [validateImsSubscriber] IMS Subscriber validated based on MSISDN OK", redisClient=self.redisMessaging)
         except Exception as e:
+            self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [validateImsSubscriber] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return False
         
         return True
@@ -1704,15 +1710,15 @@ class Diameter:
                 originHostIp = self.hex_to_ip(hostIpAddressAvp[4:])
                 try:
                     productName = binascii.unhexlify(self.get_avp_data(avps, 269)[0]).decode()
-                except:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                     productName = ""
                 try:
                     vendorId = int(self.get_avp_data(avps, 266)[0], 16)
-                except:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                     vendorId = ""
                 try:
                     vsai = self.get_avp_data(avps, 260)[0]
-                except:
+                except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                     vsai = ""
 
                 metadata = {"Host": originHost,
@@ -1882,7 +1888,7 @@ class Diameter:
         try:        #Check if we have a record-route set as that's where we'll need to send the response
             remote_peer = self.get_avp_data(avps, 282)[-1]                          #Get first record-route header
             remote_peer = binascii.unhexlify(remote_peer).decode('utf-8')           #Format it
-        except:     #If we don't have a record-route set, we'll send the response to the OriginHost
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError):  #If we don't have a record-route set, we'll send the response to the OriginHost
             remote_peer = OriginHost
         remote_peer = remote_peer + ";" + str(config['hss']['OriginHost'])
         self.logTool.log(service='HSS', level='debug', message="[diameter.py] [Answer_16777251_316] [ULA] Remote Peer is " + str(remote_peer), redisClient=self.redisMessaging)
@@ -1958,7 +1964,8 @@ class Diameter:
                     #Add SCEF ID
                     try:
                         NIDD_Parameters = NIDD_Parameters + self.generate_vendor_avp(3125, "c0", 10415, self.string_to_hex(str(apn_data['nidd_scef_id'])))
-                    except: 
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777251_316] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
     
                     #Add SCEF Realm
@@ -1966,25 +1973,29 @@ class Diameter:
                         #Check SCEF Realm is not empty
                         if apn_data['nidd_scef_realm'] != '':
                             NIDD_Parameters = NIDD_Parameters + self.generate_vendor_avp(1684, "c0", 10415, self.string_to_hex(str(apn_data['nidd_scef_realm'])))
-                    except:
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777251_316] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
     
                     #Add Reliable Data Indicator
                     try:
                         NIDD_Parameters = NIDD_Parameters + self.generate_vendor_avp(1697, "c0", 10415, self.int_to_hex(int(apn_data['nidd_rds']), 4))
-                    except:
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777251_316] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
     
                     #Add Preferred Data Mode
                     try:
                         NIDD_Parameters = NIDD_Parameters + self.generate_vendor_avp(1686, "c0", 10415, self.int_to_hex(int(apn_data['nidd_preferred_data_mode']), 4))
-                    except:
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777251_316] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
     
                     #Add Non-IP-Data-Delivery-Mechanism
                     try:
                         NIDD_Parameters = NIDD_Parameters + self.generate_vendor_avp(1682, "c0", 10415, self.int_to_hex(int(apn_data['nidd_mechanism']), 4))
-                    except:
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777251_316] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
     
                 else:
@@ -2383,7 +2394,7 @@ class Diameter:
                         assert('mcc' in apn)
                         assert('mnc' in apn)
                         apn = apn.split('.')[0]
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 apn = bytes.fromhex(self.get_avp_data(avps, 30)[0]).decode('utf-8')
             self.logTool.log(service='HSS', level='debug', message="[diameter.py] [Answer_16777238_272] [CCA] CCR for APN " + str(apn), redisClient=self.redisMessaging)
 
@@ -2396,7 +2407,7 @@ class Diameter:
             try:        #Check if we have a record-route set as that's where we'll need to send the response
                 remote_peer = self.get_avp_data(avps, 282)[-1]                          #Get first record-route header
                 remote_peer = binascii.unhexlify(remote_peer).decode('utf-8')           #Format it
-            except:     #If we don't have a record-route set, we'll send the response to the OriginHost
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):  #If we don't have a record-route set, we'll send the response to the OriginHost
                 remote_peer = OriginHost
             self.logTool.log(service='HSS', level='debug', message="[diameter.py] [Answer_16777238_272] [CCA] Remote Peer is " + str(remote_peer), redisClient=self.redisMessaging)
             remote_peer = remote_peer + ";" + str(config['hss']['OriginHost'])
@@ -2422,7 +2433,8 @@ class Diameter:
                             if not subscriberDetails:
                                 self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777238_272] [CCA] Local IMSI {localImsi} not found, treating as Emergency Subscriber", redisClient=self.redisMessaging)
                                 localImsi = None
-            except:
+            except Exception:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777238_272] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 localImsi = None
 
             """
@@ -2457,6 +2469,7 @@ class Diameter:
                                 avp += self.generate_vendor_avp(1049, "80", 10415, AVP_QoS + AVP_ARP)
 
                             except Exception as e:
+                                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777238_272] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                                 AMBR = ''                                                                                   #Initiate empty var AVP for AMBR
                                 apn_ambr_ul = 128000
                                 apn_ambr_dl = 128000
@@ -2489,25 +2502,25 @@ class Diameter:
                                     for UniqueSubscriptionIdentifier in SubscriptionIdentifier:
                                         if UniqueSubscriptionIdentifier['avp_code'] == 444:
                                             imsi = binascii.unhexlify(UniqueSubscriptionIdentifier['misc_data']).decode('utf-8')
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 imsi="Unknown"
                             
                             try:
                                 ratType = self.get_avp_data(avps, 1032)[0]
                                 ratType = int(ratType, 16)
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 ratType = None
 
                             try:
                                 accessNetworkGatewayAddress = self.get_avp_data(avps, 1050)[0]
                                 accessNetworkGatewayAddress = str(self.hex_to_ip(accessNetworkGatewayAddress[4:]))
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 accessNetworkGatewayAddress = None
 
                             try:
                                 accessNetworkChargingAddress = self.get_avp_data(avps, 501)[0]
                                 accessNetworkChargingAddress = str(self.hex_to_ip(accessNetworkChargingAddress[4:]))
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 accessNetworkChargingAddress = None
 
                             emergencySubscriberData = {
@@ -2536,7 +2549,7 @@ class Diameter:
                             try:
                                 ueIp = self.get_avp_data(avps, 8)[0]
                                 ueIp = str(self.hex_to_ip(ueIp))
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 ueIp = None
                             try:
                                 #Get the IMSI
@@ -2544,25 +2557,25 @@ class Diameter:
                                     for UniqueSubscriptionIdentifier in SubscriptionIdentifier:
                                         if UniqueSubscriptionIdentifier['avp_code'] == 444:
                                             imsi = binascii.unhexlify(UniqueSubscriptionIdentifier['misc_data']).decode('utf-8')
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 imsi="Unknown"
 
                             try:
                                 ratType = self.get_avp_data(avps, 1032)[0]
                                 ratType = int(ratType, 16)
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 ratType = None
 
                             try:
                                 accessNetworkGatewayAddress = self.get_avp_data(avps, 1050)[0]
                                 accessNetworkGatewayAddress = str(self.hex_to_ip(accessNetworkGatewayAddress))
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 accessNetworkGatewayAddress = None
 
                             try:
                                 accessNetworkChargingAddress = self.get_avp_data(avps, 501)[0]
                                 accessNetworkChargingAddress = str(self.hex_to_ip(accessNetworkChargingAddress))
-                            except Exception as e:
+                            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                                 accessNetworkChargingAddress = None
                             
                             emergencySubscriberData = {
@@ -2674,6 +2687,7 @@ class Diameter:
                                                             propagate=True)
 
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777238_272] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
 
                 #Supported-Features(628) (Gx feature list)
@@ -3044,37 +3058,37 @@ class Diameter:
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['notRegistered'] = call_forwarding_rules['not-registered']['target']
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['noAnswer'] = call_forwarding_rules['no-answer']['target']
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['busy'] = call_forwarding_rules['busy']['target']
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['notReachable'] = call_forwarding_rules['not-reachable']['target']
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['unconditional'] = call_forwarding_rules['forward-unconditional']['target']
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
             try:
                 if call_forwarding_active:
                     subscriber_details['callForwarding']['noReplyTimer'] = int(call_forwarding_rules['NoReplyTimer'])
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 pass
 
 
@@ -3160,7 +3174,7 @@ class Diameter:
             ipServingApn = None
             try:
                 serviceUrn = bytes.fromhex(self.get_avp_data(avps, 525)[0]).decode('ascii')
-            except:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError):
                 serviceUrn = None
             emergencySubscriber = False
             registeredEmergencySubscriber = False
@@ -3168,7 +3182,7 @@ class Diameter:
             try:
                 ueIp = self.get_avp_data(avps, 8)[0]
                 ueIp = str(self.hex_to_ip(ueIp))
-            except Exception as e:
+            except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                 ueIp = None
 
             """
@@ -3180,6 +3194,7 @@ class Diameter:
                     emergencySubscriber = True
                     self.logTool.log(service='HSS', level='debug', message="[diameter.py] [Answer_16777236_265] [AAA] emergencySubscriber is True as data exists in Get_Emergency_Subscriber", redisClient=self.redisMessaging)
             except Exception as e:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 emergencySubscriberData = None
             
             """
@@ -3191,7 +3206,8 @@ class Diameter:
                     self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_265] [AAA] Checking Get_Serving_APN_By_IP for UE IP: {ueIp}", redisClient=self.redisMessaging)
                     try:
                         ipServingApn = self.database.Get_Serving_APN_By_IP(subscriberIp=ueIp)
-                    except:
+                    except Exception:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         ipServingApn = None
                     self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_265] [AAA] IP Serving APN: {ipServingApn}", redisClient=self.redisMessaging)
                     ipApnName = ''
@@ -3230,6 +3246,7 @@ class Diameter:
                     identifier = 'imsi'
                     imsi = imsSubscriberDetails.get('imsi', None)
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
                 try:
                     subscriberDetails = self.database.Get_Subscriber(msisdn=subscriberIdentifier)
@@ -3237,6 +3254,7 @@ class Diameter:
                     identifier = 'msisdn'
                     msisdn = imsSubscriberDetails.get('msisdn', None)
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
                 if identifier == None:
                     try:
@@ -3247,6 +3265,7 @@ class Diameter:
                         imsi = subscriberDetails.get('imsi', None)
                         self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_265] [AAA] Found IMSI {imsi} by IP: {ueIP}", redisClient=self.redisMessaging)
                     except Exception as e:
+                        self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                         pass
             else:
                 imsi = None
@@ -3259,6 +3278,7 @@ class Diameter:
                     imsi = subscriberDetails.get('imsi', None)
                     self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_265] [AAA] Found IMSI {imsi} by IP: {ueIP}", redisClient=self.redisMessaging)
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_265] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
 
             self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_265] [AAA] IMSI: {imsi} / MSISDN: {msisdn}", redisClient=self.redisMessaging)
@@ -3287,7 +3307,7 @@ class Diameter:
                         #Get first record-route header, then parse it
                         remotePeer = self.get_avp_data(avps, 282)[-1]
                         remotePeer = binascii.unhexlify(remotePeer).decode('utf-8')
-                    except Exception as e:
+                    except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                         #If we don't have a record-route set, we'll send the response to the OriginHost
                         remotePeer = aarOriginHost
                     
@@ -3380,7 +3400,7 @@ class Diameter:
                     
                             if avpDlBandwidth <= dlBandwidth:
                                 dlBandwidth = avpDlBandwidth
-                        except Exception as e:
+                        except (IndexError, KeyError, ValueError, TypeError, AttributeError) as e:
                             pass
 
                         """
@@ -3623,6 +3643,7 @@ class Diameter:
                     identifier = 'imsi'
                     imsi = imsSubscriberDetails.get('imsi', None)
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_258] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
                 try:
                     subscriberDetails = self.database.Get_Subscriber(msisdn=subscriberIdentifier)
@@ -3630,6 +3651,7 @@ class Diameter:
                     identifier = 'msisdn'
                     msisdn = imsSubscriberDetails.get('msisdn', None)
                 except Exception as e:
+                    self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_258] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                     pass
             else:
                 imsi = None
@@ -3707,6 +3729,7 @@ class Diameter:
                     self.logTool.log(service='HSS', level='debug', message=f"[diameter.py] [Answer_16777236_275] [STA] No servingApn defined for IMS Subscriber", redisClient=self.redisMessaging)
                 self.database.Update_Proxy_CSCF(imsi=imsi, proxy_cscf=pcscf, pcscf_realm=pcscf_realm, pcscf_peer=pcscf_peer, pcscf_active_session=None)
             except Exception as e:
+                self.logTool.log(service='HSS', level="warning", message=f"[lib/diameter.py] [Answer_16777236_275] Unexpected error, handled: {traceback.format_exc()}", redisClient=self.redisMessaging)
                 pass
 
             """
