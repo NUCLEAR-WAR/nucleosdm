@@ -1,3 +1,5 @@
+# Copyright 2026 Abdul Karim Barbour
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Finding B7: no blanket exception handler may hide a fault.
 
 A handler that catches everything (bare except, Exception, BaseException)

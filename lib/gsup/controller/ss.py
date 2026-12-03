@@ -142,7 +142,7 @@ class SSController(GsupController):
         try:
             _, data = USSD.decode("Component", ussd_data)
             return data.get("invokeID") if isinstance(data, dict) else None
-        except (IndexError, KeyError, ValueError, TypeError, AttributeError):
+        except Exception:  # expected: undecodable USSD from the MS; pycrate raises its own error types, the caller answers with a bare end-session
             return None
 
     async def _send_error(self, peer, message, invoke_id, error_code):
