@@ -5,6 +5,7 @@
 # Copyright 2025-2026 Lennart Rosam <hello@takuto.de>
 # Copyright 2025-2026 Alexander Couzens <lynxis@fe80.eu>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import hmac
 import sys
 import json
 import logging
@@ -268,12 +269,24 @@ def no_auth_required(f):
     f.no_auth_required = True
     return f
 
+openReads = config.get('api', {}).get('open_reads', False)
+
+def provisioning_key_valid(presented):
+    expected = str(config.get('hss', {}).get('provisioning_key', '') or '')
+    if not expected or not isinstance(presented, str):
+        return False
+    return hmac.compare_digest(presented.encode('utf-8'), expected.encode('utf-8'))
+
+def sensitive_read(path):
+    # GET routes that hand out key material or change state; never open.
+    return path.startswith('/auc') or path.startswith('/oam/deregister') or path.startswith('/oam/rollback_operation')
+
 def auth_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if getattr(f, 'no_auth_required', False) or (lockProvisioning == False):
             return f(*args, **kwargs)
-        if 'Provisioning-Key' not in request.headers or request.headers['Provisioning-Key'] != config['hss']['provisioning_key']:
+        if not provisioning_key_valid(request.headers.get('Provisioning-Key')):
             return {'Result': 'Unauthorized - Provisioning-Key Invalid'}, 401
         return f(*args, **kwargs)
     return decorated_function
@@ -298,14 +311,15 @@ def auth_before_request():
             if view_method:
                 if(lockProvisioning == False):
                     return None
-                if request.method == 'GET' and not getattr(view_method, 'auth_required', False):
+                if getattr(view_method, 'no_auth_required', False):
                     return None
-                elif request.method in ['POST', 'PUT', 'PATCH', 'DELETE'] and not getattr(view_method, 'no_auth_required', False):
-                    pass
-                else:
+                # Reads return subscriber data, and some GET routes act (vectors,
+                # resynchronisation, deregistration). With the lock on they need the
+                # key like every other method, unless api.open_reads is set.
+                if request.method == 'GET' and openReads and not getattr(view_method, 'auth_required', False) and not sensitive_read(request.path):
                     return None
 
-        if 'Provisioning-Key' not in request.headers or request.headers['Provisioning-Key'] != config['hss']['provisioning_key']:
+        if not provisioning_key_valid(request.headers.get('Provisioning-Key')):
             return {'Result': 'Unauthorized - Provisioning-Key Invalid'}, 401
     return None
 

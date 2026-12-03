@@ -493,6 +493,14 @@ class SUBSCRIBER_ATTRIBUTES_OPERATION_LOG(OPERATION_LOG_BASE):
     subscriber_attributes_id = Column(Integer, ForeignKey('subscriber_attributes.subscriber_attributes_id'))
 
 
+SECRET_FIELDS = ('ki', 'opc', 'des', 'kid', 'psk', 'adm1')
+
+def redact_secrets(data):
+    """Copy of a record for logging, without key material."""
+    if not isinstance(data, dict):
+        return data
+    return {key: ('<redacted>' if key in SECRET_FIELDS and value not in (None, '') else value) for key, value in data.items()}
+
 class Database:
 
     def __init__(self, logTool, redisMessaging=None, main_service: bool = False):
@@ -1294,7 +1302,7 @@ class Database:
         return final_result_list
 
     def UpdateObj(self, obj_type, json_data, obj_id, disable_logging=False, operation_id=None):
-        self.logTool.log(service='Database', level='debug', message=f"Called UpdateObj() for type {obj_type} id {obj_id} with JSON data: {json_data} and operation_id: {operation_id}", redisClient=self.redisMessaging)
+        self.logTool.log(service='Database', level='debug', message=f"Called UpdateObj() for type {obj_type} id {obj_id} with JSON data: {redact_secrets(json_data)} and operation_id: {operation_id}", redisClient=self.redisMessaging)
         Session = sessionmaker(bind=self.engine)
         session = Session()
         obj_type_str = str(obj_type.__table__.name).upper()
@@ -1362,7 +1370,7 @@ class Database:
 
 
     def CreateObj(self, obj_type, json_data, disable_logging=False, operation_id=None):
-        self.logTool.log(service='Database', level='debug', message="Called CreateObj to create " + str(obj_type) + " with value: " + str(json_data), redisClient=self.redisMessaging)
+        self.logTool.log(service='Database', level='debug', message="Called CreateObj to create " + str(obj_type) + " with value: " + str(redact_secrets(json_data)), redisClient=self.redisMessaging)
         last_modified_value = datetime.datetime.now(tz=datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S') + 'Z'
         json_data["last_modified"] = last_modified_value  # set last_modified value in json_data
         newObj = obj_type(**json_data)
@@ -1768,7 +1776,20 @@ class Database:
         elif action == "sqn_resync":
             self.logTool.log(service='Database', level='debug', message="Resync SQN", redisClient=self.redisMessaging)
             rand = kwargs['rand']       
-            sqn, mac_s = S6a_crypt.generate_resync_s6a(key_data['ki'], key_data['opc'], key_data['amf'], kwargs['auts'], rand)
+            # TS 29.272 5.2.3.1.3 / TS 33.102 6.3.5: check AUTS before the stored
+            # SQN is changed. MAC-S is computed with AMF 0000 (TS 33.102 6.3.3).
+            import hmac
+            from milenage import Milenage
+            try:
+                auts_bytes = bytes.fromhex(kwargs['auts']) if isinstance(kwargs['auts'], str) else bytes(kwargs['auts'])
+            except ValueError:
+                raise ValueError('AUTS is not valid hex')
+            if len(auts_bytes) != 14 or len(rand) != 16:
+                raise ValueError('AUTS verification failed: wrong length')
+            sqn, mac_s = Milenage(b'\x00\x00').generate_resync(auts_bytes, bytes.fromhex(key_data['ki']), bytes.fromhex(key_data['opc']), rand)
+            if not hmac.compare_digest(bytes(mac_s), auts_bytes[6:]):
+                self.logTool.log(service='Database', level='warning', message="Resync rejected: AUTS verification failed for auc_id " + str(auc_id), redisClient=self.redisMessaging)
+                raise ValueError('AUTS verification failed')
             self.logTool.log(service='Database', level='debug', message="SQN from resync: " + str(sqn) + " SQN in DB is "  + str(key_data['sqn']) + "(Difference of " + str(int(sqn) - int(key_data['sqn'])) + ")", redisClient=self.redisMessaging)
             self.Update_AuC(auc_id, sqn=sqn+100)
             return

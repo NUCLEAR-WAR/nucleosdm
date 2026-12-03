@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- API: with `hss.lock_provisioning` on, every method needs the `Provisioning-Key`, reads included. Before, all GET routes were open, among them `/auc/aka/...` and `/auc/eap_aka/...` (authentication vectors), `/auc/aka/resync/...` (changes the SQN) and `/oam/deregister/...`. `api.open_reads: true` reopens plain reads only. The key is compared in constant time, and an empty key never matches.
+- AuC: a resynchronisation is carried out only after the AUTS has been verified (TS 29.272 5.2.3.1.3, TS 33.102 6.3.5). Before, the stored SQN was set from any AUTS, over S6a and over the API.
+- `hss.enabled_diameter_applications` limits the Diameter applications that are answered; others get `DIAMETER_APPLICATION_UNSUPPORTED`. Unset keeps the previous behaviour.
+- K, OPc, XRES and KASME are no longer written to the debug log, and logged database records have their key fields redacted.
+
 ### Fixed
 
 - Cx: a Server-Assignment-Request that names a SIP Digest lookup name instead of the private identity is answered with `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` also when the lookup name is derived from the public identity and not stored as an alias. `tools/diagnose_cx.py` reports such a name as `digest_lookup_alias` with its authentication identity.

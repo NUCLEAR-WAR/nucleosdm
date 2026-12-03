@@ -75,6 +75,9 @@ class Diameter:
         self.useDraFallback = config.get('hss', {}).get('use_dra_fallback', False)
         self.emergency_subscriber_expiry = config.get('hss', {}).get('emergency_subscriber_expiry', 3600)
         self.sendDsrOnMmeChange = config.get('hss', {}).get('send_dsr_on_mme_change', False)
+        # None: every implemented application is served (previous behaviour).
+        enabledApplications = config.get('hss', {}).get('enabled_diameter_applications')
+        self.enabledDiameterApplications = None if enabledApplications is None else {int(application) for application in enabledApplications}
         self.dsrExternalIdentifier = config.get('hss', {}).get('dsr_external_identifier', "subscriber")
         self.ignorePurgeUeRequest = config.get('hss', {}).get('ignore_purge_ue_request', False)
 
@@ -1212,6 +1215,18 @@ class Diameter:
             self.logTool.log(service='HSS', level='error', message=f"[diameter.py] [awaitDiameterRequestAndResponse] [{requestType}] Error generating diameter outbound request: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return ''
 
+    def application_unsupported_answer(self, packet_vars, avps):
+        """RFC 6733 7.1.3: DIAMETER_APPLICATION_UNSUPPORTED (3007), 'E' bit set."""
+        avp = ''
+        session_id = self.get_avp_data(avps, 263)
+        if session_id:
+            avp += self.generate_avp(263, 40, session_id[0])
+        avp += self.generate_avp(264, 40, self.OriginHost)
+        avp += self.generate_avp(296, 40, self.OriginRealm)
+        avp += self.generate_avp(268, 40, self.int_to_hex(3007, 4))
+        return self.generate_diameter_packet("01", "60", packet_vars['command_code'], packet_vars['ApplicationId'],
+                                             packet_vars['hop-by-hop-identifier'], packet_vars['end-to-end-identifier'], avp)
+
     def generateDiameterResponse(self, binaryData: str) -> str:
             try:
                 packet_vars, avps = self.decode_diameter_packet(binaryData)
@@ -1239,6 +1254,14 @@ class Diameter:
                     prefixHostname=self.hostname, 
                     prefixServiceName='metric')
                 
+                # Applications that this deployment does not use are not answered
+                # from their handlers (hss.enabled_diameter_applications). The base
+                # protocol (application 0) is always served.
+                if (self.enabledDiameterApplications is not None and packet_vars["ApplicationId"] != 0
+                        and packet_vars["ApplicationId"] not in self.enabledDiameterApplications):
+                    self.logTool.log(service='HSS', level='warning', message=f"[diameter.py] [generateDiameterResponse] Application {packet_vars['ApplicationId']} is not enabled; command {packet_vars['command_code']} from {origin_host} rejected", redisClient=self.redisMessaging)
+                    return self.application_unsupported_answer(packet_vars, avps)
+
                 for diameterApplication in self.diameterResponseList:
                     try:
                         assert(packet_vars["command_code"] == diameterApplication["commandCode"])

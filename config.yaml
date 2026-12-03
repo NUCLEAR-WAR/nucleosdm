@@ -41,7 +41,14 @@ hss:
   #The amount of time, in seconds, before purging a disconnected client from the Active Diameter Peers key in redis.
   active_diameter_peers_timeout: 10
 
-  #Prevent updates from being performed without a valid 'Provisioning-Key' in the header
+  #Diameter applications this HSS answers. Leave unset to serve every implemented one.
+  #A request for an application that is not listed is answered with
+  #DIAMETER_APPLICATION_UNSUPPORTED. Cx only: [16777216]. S6a 16777251, Sh 16777217,
+  #Gx 16777238, Rx 16777236, S13 16777252, SLh 16777291.
+  #enabled_diameter_applications: [16777216]
+
+  #Require a valid 'Provisioning-Key' header for the API. With the lock on, every
+  #method needs the key, reads included (see api.open_reads).
   lock_provisioning: False
 
   #Provisioning Key for this HSS, alias for an API key. Required to be present in the header of requests to this HSS' api, if lock_provisioning is True.
@@ -116,6 +123,11 @@ api:
   page_size: 200
   # Whether or not to return key-based data when querying the AUC. Disable in production systems.
   enable_insecure_auc: False
+
+  #With hss.lock_provisioning on, GET requests need the Provisioning-Key too.
+  #Set to True to leave plain reads open; routes under /auc (keys, vectors,
+  #resynchronisation) and the /oam routes that act always need the key.
+  open_reads: False
 
 metric:
   bind_ip: "127.0.0.1"

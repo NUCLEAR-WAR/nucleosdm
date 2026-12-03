@@ -20,11 +20,11 @@ def generate_eutran_vector(key, op_c, amf, sqn, plmn):
     CryptoLogger.debug("Generating EUTRAN Vectors")
 
     key = key.encode('utf-8')
-    CryptoLogger.debug("Input K:  " + str(key))
+    CryptoLogger.debug("Input K: <redacted>")
     key = binascii.unhexlify(key)
     
     op_c = op_c.encode('utf-8')
-    CryptoLogger.debug("Input OPc:  " + str(op_c))
+    CryptoLogger.debug("Input OPc: <redacted>")
     op_c = binascii.unhexlify(op_c)
     
     amf = str(amf)
@@ -51,27 +51,27 @@ def generate_eutran_vector(key, op_c, amf, sqn, plmn):
 
     CryptoLogger.debug("output rand: " + str(rand))
     xres = binascii.hexlify(xres).decode('utf-8')
-    CryptoLogger.debug("output xres: " + str(xres))
+    CryptoLogger.debug("output xres: <redacted>")
     autn = binascii.hexlify(autn).decode('utf-8')
     CryptoLogger.debug("output autn: " + str(autn))
     kasme = binascii.hexlify(kasme).decode('utf-8')
-    CryptoLogger.debug("output kasme: " + str(kasme))
+    CryptoLogger.debug("output kasme: <redacted>")
     CryptoLogger.debug("Generated EUTRAN vectors")
     CryptoLogger.debug("Generated  RAND: " + str(rand))
-    CryptoLogger.debug("Generated  XRES: " + str(xres))
+    CryptoLogger.debug("Generated  XRES: <redacted>")
     CryptoLogger.debug("Generated  AUTN: " + str(autn))
-    CryptoLogger.debug("Generated KASME: " + str(kasme))
+    CryptoLogger.debug("Generated KASME: <redacted>")
     CryptoLogger.debug("Successfully an S6a_crypt.generate_eutran_vector")
     return (rand, xres, autn, kasme)
  
 def generate_maa_vector(key, op_c, amf, sqn, plmn):
     CryptoLogger.debug("Generating Multimedia Authentication Vector")
     key = key.encode('utf-8')
-    CryptoLogger.debug("Input K:  " + str(key))
+    CryptoLogger.debug("Input K: <redacted>")
     key = binascii.unhexlify(key)
     
     op_c = op_c.encode('utf-8')
-    CryptoLogger.debug("Input OPc:  " + str(op_c))
+    CryptoLogger.debug("Input OPc: <redacted>")
     op_c = binascii.unhexlify(op_c)
     
     amf = str(amf)
@@ -113,11 +113,11 @@ def generate_maa_vector(key, op_c, amf, sqn, plmn):
 def generate_2g3g_vector(key, op_c, amf, sqn, algo):
     CryptoLogger.debug("Generating 2G/3G Authentication Vector")
     key = key.encode('utf-8')
-    CryptoLogger.debug("Input K:  " + str(key))
+    CryptoLogger.debug("Input K: <redacted>")
     key = binascii.unhexlify(key)
 
     op_c = op_c.encode('utf-8')
-    CryptoLogger.debug("Input OPc:  " + str(op_c))
+    CryptoLogger.debug("Input OPc: <redacted>")
     op_c = binascii.unhexlify(op_c)
 
     amf = str(amf)
@@ -160,11 +160,11 @@ def generate_2g3g_vector(key, op_c, amf, sqn, algo):
 def generate_eap_aka_vector(key, op_c, amf, sqn, plmn):
     CryptoLogger.debug("Generating EAP-AKA Vector")
     key = key.encode('utf-8')
-    CryptoLogger.debug("Input K:  " + str(key))
+    CryptoLogger.debug("Input K: <redacted>")
     key = binascii.unhexlify(key)
     
     op_c = op_c.encode('utf-8')
-    CryptoLogger.debug("Input OPc:  " + str(op_c))
+    CryptoLogger.debug("Input OPc: <redacted>")
     op_c = binascii.unhexlify(op_c)
     
     amf = str(amf)
