@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AuC: SQNs are reserved atomically (`Reserve_SQN`), with the AuC row locked from read to write, for S6a AIR, SIP auth, EAP-AKA, AKA and 2G/3G vectors. Before, two requests at the same time, or one of them and a Cx MAR or the 5G UDR, could generate vectors with the same SQN, and the UE rejected the second as not fresh (TS 33.102 6.3.2). AKA and 2G/3G batches now have one SQN and RAND per vector; before, they repeated one vector. A verified resynchronisation never lowers the stored SQN.
+
 - Cx: a request with an AVP that is not in the command's ABNF (TS 29.229 V19.1.0 6.1) and has the M-bit set is answered with `DIAMETER_AVP_UNSUPPORTED` and that AVP in Failed-AVP (RFC 6733 7.1.5); before, it was ignored. Such AVPs without the M-bit are still ignored. The log names the AVP code.
 - Cx: Supported-Features is negotiated as in TS 29.229 7.2.1. This HSS supports no Cx feature: a Supported-Features AVP with the M-bit that requires SiFC, AliasInd, IMSRestorationInd or P-CSCF-Restoration-mechanism is answered with `DIAMETER_ERROR_FEATURE_UNSUPPORTED`; one without the M-bit is ignored; answers carry no Supported-Features. Before, the AVP was ignored and the request processed as if the features were in use.
 

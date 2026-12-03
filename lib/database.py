@@ -1871,21 +1871,56 @@ class Database:
         self.safe_close(session)
         return Served_Subs
 
+    def Reserve_SQN(self, auc_id, count=1, at_least=None):
+        """Take count consecutive SQNs for auc_id in one transaction and
+        return the first. The row is locked (SELECT ... FOR UPDATE on MySQL,
+        BEGIN IMMEDIATE on SQLite) from the read to the write, so two
+        concurrent requests (S6a AIR, Cx MAR, the 5G UDR) never generate
+        vectors with the same SQN (TS 33.102 6.3.2: every vector has a fresh
+        SQN). at_least raises the start, never lowers it, e.g. to SQN_MS + 1
+        after a verified resynchronisation (TS 33.102 6.3.5)."""
+        if count < 1:
+            raise ValueError('count must be positive')
+        table = AUC.__table__
+        with self.engine.connect() as c:
+            if c.dialect.name == 'sqlite':
+                c.exec_driver_sql('BEGIN IMMEDIATE')
+            else:
+                c.begin()
+            try:
+                row = c.execute(select(table.c.sqn).where(table.c.auc_id == auc_id).with_for_update()).first()
+                if row is None:
+                    raise ValueError(f'AuC {auc_id} not found')
+                first = int(row[0] or 0)
+                if at_least is not None:
+                    first = max(first, int(at_least))
+                if first + count > 0xFFFFFFFFFFFF:
+                    raise ValueError('SQN exhausted the 48-bit range')
+                c.execute(table.update().where(table.c.auc_id == auc_id).values(sqn=first + count))
+                c.commit()
+            except BaseException:
+                c.rollback()
+                raise
+        self.Propagate_AuC_SQN(auc_id, first + count)
+        return first
+
+    def Propagate_AuC_SQN(self, auc_id, sqn):
+        if config['geored'].get('enabled', False) == True:
+            self.handleGeored({"auc_id": auc_id, "sqn": sqn})
+            self.logTool.log(service='Database', level='debug', message=f"Sent Geored update for AuC: {auc_id} with SQN {sqn}", redisClient=self.redisMessaging)
+
     def Get_Vectors_AuC(self, auc_id, action, **kwargs):
         self.logTool.log(service='Database', level='debug', message="Getting Vectors for auc_id " + str(auc_id) + " with action " + str(action), redisClient=self.redisMessaging)
         key_data = self.GetObj(AUC, auc_id)
         vector_dict = {}
         
         if action == "air":
-            rand, xres, autn, kasme = S6a_crypt.generate_eutran_vector(key_data['ki'], key_data['opc'], key_data['amf'], key_data['sqn'], kwargs['plmn']) 
+            sqn = self.Reserve_SQN(auc_id)
+            rand, xres, autn, kasme = S6a_crypt.generate_eutran_vector(key_data['ki'], key_data['opc'], key_data['amf'], sqn, kwargs['plmn'])
             vector_dict['rand'] = rand
             vector_dict['xres'] = xres
             vector_dict['autn'] = autn
             vector_dict['kasme'] = kasme
-
-            #Incriment SQN
-            self.Update_AuC(auc_id, sqn=key_data['sqn']+100)
-
             return vector_dict
 
         elif action == "sqn_resync":
@@ -1906,54 +1941,55 @@ class Database:
                 self.logTool.log(service='Database', level='warning', message="Resync rejected: AUTS verification failed for auc_id " + str(auc_id), redisClient=self.redisMessaging)
                 raise ValueError('AUTS verification failed')
             self.logTool.log(service='Database', level='debug', message="SQN from resync: " + str(sqn) + " SQN in DB is "  + str(key_data['sqn']) + "(Difference of " + str(int(sqn) - int(key_data['sqn'])) + ")", redisClient=self.redisMessaging)
-            self.Update_AuC(auc_id, sqn=sqn+100)
+            # Never roll the stored SQN back on an old but valid AUTS.
+            self.Reserve_SQN(auc_id, 1, at_least=int(sqn) + 1)
             return
         
         elif action == "sip_auth":
-            rand, autn, xres, ck, ik = S6a_crypt.generate_maa_vector(key_data['ki'], key_data['opc'], key_data['amf'], key_data['sqn'], kwargs['plmn'])
+            sqn = self.Reserve_SQN(auc_id)
+            rand, autn, xres, ck, ik = S6a_crypt.generate_maa_vector(key_data['ki'], key_data['opc'], key_data['amf'], sqn, kwargs['plmn'])
             self.logTool.log(service='Database', level='debug', message="RAND is: " + str(rand), redisClient=self.redisMessaging)
             self.logTool.log(service='Database', level='debug', message="AUTN is: " + str(autn), redisClient=self.redisMessaging)
             vector_dict['SIP_Authenticate'] = rand + autn
             vector_dict['xres'] = xres
             vector_dict['ck'] = ck
             vector_dict['ik'] = ik
-            self.Update_AuC(auc_id, sqn=key_data['sqn']+100)
             return vector_dict
 
         elif action == "aka":
-            rand, autn, xres, ck, ik = S6a_crypt.generate_maa_vector(key_data['ki'], key_data['opc'], key_data['amf'], key_data['sqn'], kwargs['plmn'])
+            # Every vector gets its own SQN and RAND; the same vector repeated
+            # would be rejected by the USIM as a replay (TS 33.102 6.3.3).
+            count = int(kwargs['requested_vectors'])
+            if count < 1:
+                return []
+            first = self.Reserve_SQN(auc_id, count)
             vector_list = []
-            self.logTool.log(service='Database', level='debug', message="Generating " + str(kwargs['requested_vectors']) + " vectors for GSM use", redisClient=self.redisMessaging)
-            while kwargs['requested_vectors'] != 0:
-                self.logTool.log(service='Database', level='debug', message="RAND is: " + str(rand), redisClient=self.redisMessaging)
-                self.logTool.log(service='Database', level='debug', message="AUTN is: " + str(autn), redisClient=self.redisMessaging)
-
-                vector_dict['rand'] = binascii.hexlify(rand).decode("utf-8")
-                vector_dict['autn'] = binascii.hexlify(autn).decode("utf-8")
-                vector_dict['xres'] = binascii.hexlify(xres).decode("utf-8")
-                vector_dict['ck'] = binascii.hexlify(ck).decode("utf-8")
-                vector_dict['ik'] = binascii.hexlify(ik).decode("utf-8")
-
-                kwargs['requested_vectors'] = kwargs['requested_vectors'] - 1
-                vector_list.append(vector_dict)
-            self.Update_AuC(auc_id, sqn=key_data['sqn']+100)
+            self.logTool.log(service='Database', level='debug', message="Generating " + str(count) + " AKA vectors", redisClient=self.redisMessaging)
+            for number in range(count):
+                rand, autn, xres, ck, ik = S6a_crypt.generate_maa_vector(key_data['ki'], key_data['opc'], key_data['amf'], first + number, kwargs['plmn'])
+                vector_list.append({'rand': binascii.hexlify(rand).decode("utf-8"),
+                                    'autn': binascii.hexlify(autn).decode("utf-8"),
+                                    'xres': binascii.hexlify(xres).decode("utf-8"),
+                                    'ck': binascii.hexlify(ck).decode("utf-8"),
+                                    'ik': binascii.hexlify(ik).decode("utf-8")})
             return vector_list
 
         elif action == "2g3g":
             # Mask first bit of AMF
             key_data['amf'] = '0' + key_data['amf'][1:]
             algo = int(key_data["algo"]) if key_data["algo"] is not None else 3
-            vect = S6a_crypt.generate_2g3g_vector(key_data['ki'], key_data['opc'], key_data['amf'], int(key_data['sqn']), algo)
-            vector_list = []
-            self.logTool.log(service='Database', level='debug', message="Generating " + str(kwargs['requested_vectors']) + " vectors for GSM use", redisClient=self.redisMessaging)
-            while kwargs['requested_vectors'] != 0:
-                kwargs['requested_vectors'] = kwargs['requested_vectors'] - 1
-                vector_list.append(vect)
-            self.Update_AuC(auc_id, sqn=key_data['sqn']+100)
-            return vector_list
+            count = int(kwargs['requested_vectors'])
+            if count < 1:
+                return []
+            first = self.Reserve_SQN(auc_id, count)
+            self.logTool.log(service='Database', level='debug', message="Generating " + str(count) + " vectors for GSM use", redisClient=self.redisMessaging)
+            # One SQN (and RAND) per vector, not the same vector count times.
+            return [S6a_crypt.generate_2g3g_vector(key_data['ki'], key_data['opc'], key_data['amf'], first + number, algo)
+                    for number in range(count)]
 
         elif action == "eap_aka":
-            rand, xres, autn, mac_a, ak = S6a_crypt.generate_eap_aka_vector(key_data['ki'], key_data['opc'], key_data['amf'], key_data['sqn'], kwargs['plmn'])
+            sqn = self.Reserve_SQN(auc_id)
+            rand, xres, autn, mac_a, ak = S6a_crypt.generate_eap_aka_vector(key_data['ki'], key_data['opc'], key_data['amf'], sqn, kwargs['plmn'])
             self.logTool.log(service='Database', level='debug', message="RAND is: " + str(rand), redisClient=self.redisMessaging)
             self.logTool.log(service='Database', level='debug', message="AUTN is: " + str(autn), redisClient=self.redisMessaging)
             vector_dict['rand'] = binascii.hexlify(rand).decode("utf-8")
@@ -1961,7 +1997,6 @@ class Database:
             vector_dict['xres'] = binascii.hexlify(xres).decode("utf-8")
             vector_dict['mac'] = binascii.hexlify(mac_a).decode("utf-8")
             vector_dict['ak'] = binascii.hexlify(ak).decode("utf-8")
-            self.Update_AuC(auc_id, sqn=key_data['sqn']+100)
             return vector_dict
 
         elif action == "Digest-MD5":
