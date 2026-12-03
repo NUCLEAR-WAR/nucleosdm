@@ -9,7 +9,7 @@ import logging
 import pytest
 
 log = logging.getLogger("UnitTestLogger")
-base_url = 'http://localhost:8080'
+base_url = 'http://127.0.0.1:18080'  # tests/config.yaml api.bind_port
 
 unittest.TestCase.maxDiff = None
 

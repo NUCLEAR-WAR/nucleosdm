@@ -30,6 +30,11 @@ def pytest_collection_modifyitems(session, config, items):
     items.sort(key=by_slow, reverse=False)
 
 
+def tcp_port_in_use(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def wait_for_tcp_port(port, timeout=5):
     hostname = "127.0.0.1"
     start_time = time.time()
@@ -112,12 +117,17 @@ def run_redis():
 
 @pytest.fixture(scope="session")
 def run_pyhss_api():
+    port = int(config.get("api", {}).get("bind_port", 8080))
+    # wait_for_tcp_port() cannot tell our API from another one, so a running
+    # HSS on the same port would silently receive the test requests.
+    if tcp_port_in_use(port):
+        pytest.exit(f"127.0.0.1:{port} is already in use; the API tests need it for their own apiService", returncode=1)
     cmd = ["python3", os.path.join(top_dir, "services/apiService.py")]
     print(f"+ {cmd}")
     proc = subprocess.Popen(cmd, env=pyhss_env)
 
     try:
-        wait_for_tcp_port(8080)
+        wait_for_tcp_port(port)
         yield
     finally:
         proc.kill()

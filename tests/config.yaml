@@ -46,6 +46,9 @@ hss:
           msg: "Your IMSI is: %imsi%"
 
 api:
+  # Own port, so the tests never reach an HSS that is already running on 8080
+  bind_ip: 127.0.0.1
+  bind_port: 18080
   page_size: 200
   enable_insecure_auc: False
 
