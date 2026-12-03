@@ -18,7 +18,9 @@ def fixed_alias(d,record):
     with repo.engine.connect() as c:existing=repo.definition(record,c)
     extra={'private_identities':[private],
         'public_identities':[{'identity':identity,'set_id':'fixed','barred':False} for identity in (public,tel)],
-        'authentication_scheme':'SIP Digest','digest_realm':REALM,'visited_networks':[REALM]}
+        'authentication_scheme':'SIP Digest','digest_realm':REALM,'visited_networks':[REALM],
+        # Beside a SIM identity, a SIP Digest identity has its own secret.
+        'digest_passwords':{private:'fixed-line-secret'}}
     merged=tool.preserve_definition(existing,extra)
     repo.provision(record['ims_subscriber_id'],merged,replace=True)
     return private,public,tel

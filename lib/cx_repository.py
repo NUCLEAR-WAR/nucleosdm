@@ -291,12 +291,53 @@ class CxRepository:
                 raise ValueError('Digest alias target must support SIP Digest')
         d.setdefault('digest_realm',d['private_identities'][0].rpartition('@')[2])
         if not isinstance(d['digest_realm'],str) or not d['digest_realm']:raise ValueError('Digest realm must be provisioned')
+        # SIP Digest authentication data per private identity (TS 29.228 6.3,
+        # 6.5.2.4). Stored as H(A1), never as a password. digest_passwords is an
+        # input-only field: it is converted here and not kept.
+        stored=d.get('digest_ha1',{})
+        if not isinstance(stored,dict):raise ValueError('digest_ha1 must map private identities to H(A1)')
+        d['digest_ha1']={private_key(identity):value for identity,value in stored.items()}
+        passwords=d.pop('digest_passwords',None) or {}
+        if not isinstance(passwords,dict):raise ValueError('digest_passwords must map private identities to passwords')
+        for identity,password in passwords.items():
+            identity=private_key(identity)
+            if password in (None,''):d['digest_ha1'].pop(identity,None);continue
+            if not isinstance(password,str) or len(password)<8 or len(password)>128:
+                raise ValueError('A SIP Digest password needs 8 to 128 characters')
+            d['digest_ha1'][identity]=CxRepository.digest_ha1(identity,d['digest_realm'],password)
+        for identity,value in d['digest_ha1'].items():
+            if identity not in d['private_identities'] or identity in d['digest_identity_aliases']:
+                raise ValueError('SIP Digest authentication data references an unprovisioned private identity')
+            if not isinstance(value,str) or len(value)!=32 or any(c not in '0123456789abcdef' for c in value):
+                raise ValueError('digest_ha1 values are 32 lowercase hex digits')
+            schemes=d['authentication_schemes'].get(identity,d['authentication_scheme'])
+            if 'SIP Digest' not in ([schemes] if isinstance(schemes,str) else schemes):
+                raise ValueError('SIP Digest authentication data requires the SIP Digest scheme for that private identity')
         d.setdefault('unregistered_service',False)
         if type(d['unregistered_service']) is not bool:raise ValueError('unregistered_service must be a boolean')
         if 'unregistered_service_policy' in d and d['unregistered_service_policy'] not in ('auto','enabled','disabled'):
             raise ValueError('Invalid unregistered service policy')
         CxRepository.unregistered_service_policy(d)
         return d
+
+    @staticmethod
+    def digest_ha1(private,realm,password):
+        import hashlib
+        return hashlib.md5(f'{private}:{realm}:{password}'.encode()).hexdigest()
+
+    @staticmethod
+    def shares_sim_credential(definition,private):
+        """True if this SIP Digest identity has no authentication data of its
+        own while another private identity of the subscription uses AKA. The
+        only secret left would be the SIM's K, which must not become a password."""
+        if private in definition.get('digest_ha1',{}):return False
+        default=definition['authentication_scheme'];schemes=definition.get('authentication_schemes',{})
+        aliases=definition.get('digest_identity_aliases',{})
+        for other in definition['private_identities']:
+            if other==private or other in aliases:continue
+            allowed=schemes.get(other,default)
+            if 'Digest-AKAv1-MD5' in ([allowed] if isinstance(allowed,str) else allowed):return True
+        return False
 
     @staticmethod
     def default_authentication_identity(profile):

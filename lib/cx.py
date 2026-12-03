@@ -199,8 +199,16 @@ class CxService:
             state=self.repo.state(profile,c);sub,auc=self.repo.credential(profile,c)
             if scheme=='SIP Digest':
                 if token_avp:raise CxError(5004,False,(610,VENDOR,token_avp['misc_data']))
-                realm=profile['definition']['digest_realm'];secret=auc['ki']
-                ha1=hashlib.md5(f'{digest_username}:{realm}:{secret}'.encode()).hexdigest()
+                realm=profile['definition']['digest_realm']
+                # Authentication data belongs to the private identity (TS 29.228
+                # 6.3). Its own H(A1) wins; the subscription's AuC secret is the
+                # fallback for single-credential subscribers only.
+                ha1=profile['definition'].get('digest_ha1',{}).get(digest_username)
+                if ha1 is None:
+                    if self.repo.shares_sim_credential(profile['definition'],digest_username):
+                        raise CxError(5012,False,reason='digest_identity_without_own_secret_on_aka_subscription')
+                    secret=auc['ki']
+                    ha1=hashlib.md5(f'{digest_username}:{realm}:{secret}'.encode()).hexdigest()
                 digest=self.grouped(635,self.avp(104,realm)+self.avp(111,'MD5')+self.avp(110,'auth')+self.avp(121,ha1))
                 vectors=self.grouped(612,self.avp(608,'SIP Digest',VENDOR)+digest)
             else:

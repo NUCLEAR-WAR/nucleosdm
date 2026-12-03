@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Cx: SIP Digest authentication data per private identity (`cx.digest_passwords` on input, stored as `digest_ha1`). A SIP Digest identity on a subscription that also has an AKA identity must have its own; without it the MAR is answered with `DIAMETER_UNABLE_TO_COMPLY`. Before, such an identity authenticated with the SIM's K as its password. Subscriptions without an AKA identity keep using the AuC secret when no own data is set.
 - Cx: a Multimedia-Auth-Request that names a SIP Digest lookup name and asks for `Digest-AKAv1-MD5` is answered with `DIAMETER_ERROR_AUTH_SCHEME_NOT_SUPPORTED`. Before, it received AKA vectors of the SIM behind the name and advanced its SQN.
 - API: with `hss.lock_provisioning` on, every method needs the `Provisioning-Key`, reads included. Before, all GET routes were open, among them `/auc/aka/...` and `/auc/eap_aka/...` (authentication vectors), `/auc/aka/resync/...` (changes the SQN) and `/oam/deregister/...`. `api.open_reads: true` reopens plain reads only. The key is compared in constant time, and an empty key never matches.
 - AuC: a resynchronisation is carried out only after the AUTS has been verified (TS 29.272 5.2.3.1.3, TS 33.102 6.3.5). Before, the stored SQN was set from any AUTS, over S6a and over the API.

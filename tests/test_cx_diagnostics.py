@@ -158,7 +158,8 @@ def test_preserving_mobile_profile_adds_fixed_alias_with_separate_policy(lab):
     private=uuid.uuid4().hex+'@'+REALM;public='sip:'+private
     merged=tool.preserve_definition(existing,{'private_identities':[private],
         'public_identities':[{'identity':public,'set_id':'fixed','barred':False}],
-        'authentication_scheme':'SIP Digest','digest_realm':REALM,'visited_networks':[REALM]})
+        'authentication_scheme':'SIP Digest','digest_realm':REALM,'visited_networks':[REALM],
+        'digest_passwords':{private:'fixed-line-secret'}})
     repo.provision(record['ims_subscriber_id'],merged,replace=True)
     assert repo.authentication_schemes(repo.resolve(MOBILE_IMPU,MOBILE_IMPI))==['Digest-AKAv1-MD5']
     assert repo.authentication_schemes(repo.resolve(public,private))==['SIP Digest']

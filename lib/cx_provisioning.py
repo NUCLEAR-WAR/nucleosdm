@@ -60,6 +60,13 @@ class CxProvisioning:
             raise ValueError('cx.unregistered_service_policy must be auto, enabled or disabled')
         if 'private_identities' in policy:
             self.repo.xml(record)
+            policy=deepcopy(policy)
+            # Stored SIP Digest authentication data survives a profile save
+            # that does not mention it, for identities that remain.
+            try:kept={private_key(identity) for identity in policy['private_identities']}
+            except (ValueError,TypeError):kept=set()
+            for identity,value in (existing or {}).get('digest_ha1',{}).items():
+                if identity in kept:policy.setdefault('digest_ha1',{}).setdefault(identity,value)
             return self.repo.prepare_definition(record,policy)
         meta=(existing or {}).get('provisioning',{})
         mode=policy.get('authentication') or meta.get('authentication')
@@ -141,6 +148,8 @@ class CxProvisioning:
             result['public_identities']+=custom_public
             for identity in custom_private:
                 result['authentication_schemes'].setdefault(identity,existing.get('authentication_schemes',{}).get(identity,existing['authentication_scheme']))
+            for identity,value in existing.get('digest_ha1',{}).items():
+                if identity in result['private_identities']:result.setdefault('digest_ha1',{})[identity]=value
             for source,target in existing.get('digest_identity_aliases',{}).items():
                 if source in result['private_identities'] and target in result['private_identities']:result['digest_identity_aliases'].setdefault(source,target)
             # Existing custom members of a generated implicit set remain consistently associated.
@@ -168,6 +177,7 @@ class CxProvisioning:
                 item['barred']=bars[item['identity']]
         result['provisioning']['bar_private_impu']=next((item.get('barred',False) for item in result['public_identities'] if item['identity']==private_public),False)
         self.repo.xml(record)
+        if 'digest_passwords' in policy:result['digest_passwords']=deepcopy(policy['digest_passwords'])
         return self.repo.prepare_definition(record,result)
 
     def get(self,ident):

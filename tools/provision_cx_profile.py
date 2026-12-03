@@ -56,6 +56,9 @@ def preserve_definition(existing,additional,allow_additional_scheme=False,associ
                 [private for private in base['private_identities'] if private in extended_sets[item['set_id']]]))
     base['visited_networks']=list(dict.fromkeys((base.get('visited_networks') or [base['digest_realm']])+extra.get('visited_networks',[])))
     base.setdefault('digest_identity_aliases',{}).update(extra.get('digest_identity_aliases',{}))
+    # Own SIP Digest authentication data of the added private identities.
+    if extra.get('digest_ha1'):base.setdefault('digest_ha1',{}).update(extra['digest_ha1'])
+    if extra.get('digest_passwords'):base.setdefault('digest_passwords',{}).update(extra['digest_passwords'])
     return CxRepository.validate_definition(base)
 
 def main():
@@ -75,6 +78,7 @@ def main():
     p.add_argument('--associate-existing-public',action='store_true',help='Explicitly add the supplied private identities to existing public identities and their entire implicit registration set')
     p.add_argument('--clear-authentication-pending',action='store_true',help='Cancel only unfinished authentication before profile replacement; refuses registered or stored unregistered service state')
     p.add_argument('--digest-identity-alias',nargs=2,action='append',metavar=('LOOKUP_IMPI','AUTHENTICATION_IMPI'),help='Explicit SIP Digest lookup alias and actual authentication identity; repeat for additional aliases')
+    p.add_argument('--digest-password',nargs=2,action='append',metavar=('IMPI','PASSWORD'),help='SIP Digest password of one private identity (stored as H(A1)); required for a SIP Digest identity on a subscription that also has an AKA identity')
     p.add_argument('--replace',action='store_true',help='Replace an existing explicitly provisioned profile after de-registration')
     args=p.parse_args()
     if args.allow_additional_scheme and not args.preserve_existing:
@@ -84,7 +88,7 @@ def main():
     if args.clear_authentication_pending and not args.replace:
         p.error('--clear-authentication-pending requires --replace')
     inline=any((args.private_identity,args.public_identity,args.authentication_scheme,args.digest_realm,
-                args.visited_network,args.unregistered_service,args.set_id!='default',args.digest_identity_alias))
+                args.visited_network,args.unregistered_service,args.set_id!='default',args.digest_identity_alias,args.digest_password))
     if args.profile and inline:p.error('Choose either --profile or explicit identity/policy arguments')
     if not args.profile:
         if not all((args.private_identity,args.public_identity,args.authentication_scheme,args.visited_network)):
@@ -96,6 +100,7 @@ def main():
             'digest_realm':args.digest_realm or args.private_identity[0].rpartition('@')[2],
             'visited_networks':args.visited_network,'unregistered_service':args.unregistered_service,
             'digest_identity_aliases':dict(args.digest_identity_alias or [])}
+        if args.digest_password:definition['digest_passwords']=dict(args.digest_password)
     else:definition=json.loads(Path(args.profile).read_text())
     db=Database(LogTool(config),main_service=False);repo=CxRepository(db,config)
     with db.engine.connect() as c:
