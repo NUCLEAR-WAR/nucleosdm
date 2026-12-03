@@ -150,8 +150,10 @@ class CxProvisioning:
                 result['authentication_schemes'].setdefault(identity,existing.get('authentication_schemes',{}).get(identity,existing['authentication_scheme']))
             for identity,value in existing.get('digest_ha1',{}).items():
                 if identity in result['private_identities']:result.setdefault('digest_ha1',{})[identity]=value
+            # A stored lookup name is not a private identity; it survives a
+            # save as long as the private identity it resolves to remains.
             for source,target in existing.get('digest_identity_aliases',{}).items():
-                if source in result['private_identities'] and target in result['private_identities']:result['digest_identity_aliases'].setdefault(source,target)
+                if source not in result['private_identities'] and target in result['private_identities']:result['digest_identity_aliases'].setdefault(source,target)
             # Existing custom members of a generated implicit set remain consistently associated.
             for group in {item['set_id'] for item in result['public_identities']}:
                 members=[item for item in result['public_identities'] if item['set_id']==group]

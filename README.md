@@ -129,6 +129,57 @@ Set `hss.cx.server_capabilities` to the operator's actual `mandatory` and
 `optional` capability lists when capability-based S-CSCF selection is used.
 No capability IDs or S-CSCF endpoints are invented by the new Cx handlers.
 
+## Lookup names
+
+A REGISTER without an Authorization header carries no private identity. The
+S-CSCF then derives one from the public identity in To by removing the scheme,
+port and URI parameters (TS 24.229 V19.7.0 5.4.1.1 item 3) and sends it as
+User-Name. `sip:+4930123@ims.example;user=phone` becomes `+4930123@ims.example`.
+That name is usually not a provisioned private identity. As operator policy
+(the "alternative mechanisms" of that item), this HSS maps such a *lookup name*
+to the real private identity that authenticates. Production SIP clients
+normally send username = phone number and authentication name = IMPI, so they
+do not need this. It is for clients and gateways that send no Authorization
+header on the first REGISTER.
+
+One rule applies to both kinds of lookup name:
+
+- **Stored:** `digest_identity_aliases` maps the name to a private identity of
+  the same subscription. The name itself is not listed in `private_identities`
+  and must not be a private identity of any subscription.
+- **Derived:** the user part of the name equals the user part of the public
+  identity, with or without a leading `+`, and its domain equals the public
+  identity's host. URI parameters are ignored. Only SIP and SIPS public
+  identities qualify.
+- The target is associated with the public identity of the request and allows
+  SIP Digest. A derived name needs exactly one such private identity; with two
+  or more the request gets `DIAMETER_ERROR_USER_UNKNOWN`.
+- A private identity of the subscription is never a lookup name.
+- The name only gets the first SIP Digest challenge. MAA returns the real
+  private identity as User-Name, with that identity's H(A1). A request for
+  `Digest-AKAv1-MD5` is refused with `DIAMETER_ERROR_AUTH_SCHEME_NOT_SUPPORTED`,
+  and no vectors are generated. In SAR the name is refused with
+  `DIAMETER_ERROR_IDENTITIES_DONT_MATCH`: the S-CSCF must register with the
+  private identity from the MAA.
+- `service_type` plays no part. A mobile subscription can carry a SIP Digest
+  identity with its own password beside the SIM identity. The same number then
+  works from the SIM (AKA, IMSI identity) and from a SIP client (Digest).
+
+Store a name with the CLI. Give the real private identity with
+`--private-identity` and the name only with `--digest-identity-alias`:
+
+```sh
+python tools/provision_cx_profile.py --ims-subscriber-id "$IMS_SUBSCRIBER_ID" \
+  --private-identity "$DIGEST_IMPI" --public-identity "$IMPU" \
+  --authentication-scheme 'SIP Digest' --visited-network "$VISITED_NETWORK" \
+  --set-id "$SET_ID" --preserve-existing --associate-existing-public \
+  --digest-identity-alias "$LOOKUP_NAME" "$DIGEST_IMPI" \
+  --digest-password "$DIGEST_IMPI" "$PASSWORD" --replace
+```
+
+`tools/diagnose_cx.py` reports a lookup name as `digest_lookup_alias` and
+names the private identity it resolves to.
+
 ## Lab MySQL without TLS and diagnosing USER_UNKNOWN
 
 To explicitly disable TLS for PyHSS's MySQL/MariaDB connection, add this key

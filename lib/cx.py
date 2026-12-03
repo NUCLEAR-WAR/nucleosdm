@@ -206,20 +206,12 @@ class CxService:
         # AKA: no vectors are generated and the SQN is not advanced.
         if profile.get('requested_private')!=canonical and scheme!='SIP Digest':
             raise CxError(5006,reason='lookup_name_cannot_select_aka')
-        # A fixed-Digest initial REGISTER can reach Cx with a bootstrap
-        # User-Name derived from the public identity. The repository has
-        # already validated its association with a unique provisioned IMPI.
-        # Kamailio indexes the MAA vector by the returned User-Name, so the
-        # first challenge must be keyed by that canonical IMPI.
-        digest_username=private
-        if scheme=='SIP Digest':
-            if private!=canonical:
-                if profile['definition'].get('service_type')!='fixed_voice':
-                    raise CxError(5002,reason='digest_bootstrap_requires_fixed_voice')
-                if canonical not in profile['public']['private_identities']:
-                    raise CxError(5002,reason='digest_bootstrap_identity_not_associated')
-                digest_username=canonical
-            profile=dict(profile,private=canonical)
+        # The repository has resolved a lookup name to the real private
+        # identity by the one lookup rule (CxRepository.lookup_target). The
+        # S-CSCF indexes the MAA vector by the returned User-Name, so the
+        # first challenge is keyed by that private identity.
+        digest_username=canonical if scheme=='SIP Digest' else private
+        if scheme=='SIP Digest':profile=dict(profile,private=canonical)
         self.authorize(profile)
         maximum=int(self.settings.get('max_auth_items',5))
         if maximum<1:raise ValueError('max_auth_items must be positive')

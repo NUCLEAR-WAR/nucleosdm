@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cx: stored lookup names (`digest_identity_aliases`) and lookup names derived from the public identity follow one rule (`CxRepository.lookup_target`, README "Lookup names"). The target is a private identity associated with the public identity that allows SIP Digest; a derived name needs exactly one such identity. Before, a stored name was accepted in UAR for any subscription but refused in MAR unless `service_type` was `fixed_voice`, and a derived name worked only for `fixed_voice` and not for public identities with URI parameters such as `;user=phone`. Now a SIP client can register with its phone number on a mobile subscription that has its own SIP Digest identity beside the SIM. A private identity of the subscription is never read as a lookup name.
+- Cx provisioning: a stored lookup name survives a generated profile save as long as its target remains; before, every save dropped it. A lookup name that is another subscription's private identity is refused at provisioning. `tools/provision_cx_profile.py` no longer suggests passing a lookup name as `--private-identity`.
+
 - Cx: USER_DEREGISTRATION and USER_DEREGISTRATION_STORE_SERVER_NAME accept several Public-Identity AVPs, or none together with the User-Name, like the other de-registration types (TS 29.228 Table 6.1.2.1). Before, exactly one was required.
 - Cx: S-CSCF names are compared as SIP URIs (TS 29.228 clause 6, RFC 3261 19.1.4) in MAR and SAR, so a difference in the case of scheme or host no longer yields `DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED` or `DIAMETER_UNABLE_TO_COMPLY`.
 - Cx: a Server-Assignment-Request with SCSCF-Restoration-Info, Wildcarded-Public-Identity or SAR-Flags is no longer rejected with `DIAMETER_ERROR_FEATURE_UNSUPPORTED`. These AVPs have no M-bit and are ignored (TS 29.229 Table 6.3.0.1 NOTE 1a); restoration data is neither stored nor returned.

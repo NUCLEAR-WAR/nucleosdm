@@ -350,7 +350,9 @@ class CxRepository:
 
     @staticmethod
     def authentication_schemes(profile):
+        # A lookup name, stored or derived, only ever allows SIP Digest.
         if profile.get('private') in profile['definition'].get('digest_identity_aliases',{}):return ['SIP Digest']
+        if profile.get('requested_private') not in (None,profile.get('canonical_private')):return ['SIP Digest']
         definition=profile['definition']
         value=definition.get('authentication_schemes',{}).get(profile.get('private'),definition['authentication_scheme'])
         return [value] if isinstance(value,str) else list(value)
@@ -399,6 +401,11 @@ class CxRepository:
                 for identity in identities:
                     other=c.execute(select(self.identities.c.ims_subscriber_id).where(self.identities.c.identity==identity,self.identities.c.kind==kind)).first()
                     if other and other[0]!=profile_id:raise ValueError('Identity already provisioned under another subscription')
+            # A stored lookup name must not be another subscription's private
+            # identity; resolve() would refuse it with 5002 on every UAR.
+            for source in d.get('digest_identity_aliases',{}):
+                other=c.execute(select(self.identities.c.ims_subscriber_id).where(self.identities.c.identity==source,self.identities.c.kind=='private')).first()
+                if other and other[0]!=profile_id:raise ValueError('Lookup name is a private identity of another subscription')
             if clear_pending:
                 # This is an explicit OAM operation in the profile transaction.
                 # SQN and native AuC/subscriber data are never reset here.
@@ -432,6 +439,58 @@ class CxRepository:
         if len(matches)!=1:raise CxError(5012,False)
         return matches[0]
 
+    @staticmethod
+    def lookup_user(identity):
+        """User part and host of a SIP or SIPS public identity, without URI
+        parameters; None for a TEL URI (a REGISTER never carries one in To)."""
+        scheme,_,rest=identity.partition(':')
+        if scheme not in ('sip','sips'):return None
+        user,at,host=rest.partition('@')
+        if not at:return None
+        return user.partition(';')[0],host.partition(';')[0].lower()
+
+    @staticmethod
+    def lookup_target(definition,item,requested):
+        """The one lookup rule, for stored and derived names alike.
+
+        A User-Name that is not a private identity of the subscription is a
+        lookup name. The S-CSCF sends one when the REGISTER has no
+        Authorization header: it derives the private identity from the To
+        URI by removing scheme, port and URI parameters, or by an alternative
+        mechanism under operator policy (TS 24.229 V19.7.0 5.4.1.1 item 3).
+        Mapping that name to another, real private identity is this HSS's
+        operator policy. It resolves to the private identity that
+        authenticates, or None:
+
+        - stored: digest_identity_aliases maps it to that private identity;
+        - derived: its user part equals the user part of the public identity
+          (with or without a leading +) and its domain equals that identity's
+          host, and exactly one private identity of the public identity
+          allows SIP Digest.
+
+        In both cases the target must be associated with the public identity
+        and allow SIP Digest. The name is not a private identity (TS 29.228
+        6.3.1): it only serves the first SIP Digest challenge, never AKA,
+        and is never accepted in SAR. A name that is a real private identity
+        of another subscription is refused by the caller (5002).
+        """
+        # A private identity of the subscription is never a lookup name, even
+        # if it is not associated with this public identity.
+        if requested in definition['private_identities']:return None
+        aliases=definition.get('digest_identity_aliases',{})
+        def digest(identity):
+            return 'SIP Digest' in CxRepository.authentication_schemes({'definition':definition,'private':identity})
+        candidates=[identity for identity in item['private_identities'] if identity not in aliases]
+        target=aliases.get(requested)
+        if target is not None:
+            return target if target in candidates and digest(target) else None
+        public=CxRepository.lookup_user(item['identity'])
+        if public is None:return None
+        user,_,domain=requested.rpartition('@')
+        if not user or domain!=public[1] or user not in (public[0],public[0].lstrip('+')):return None
+        eligible=[identity for identity in candidates if digest(identity)]
+        return eligible[0] if len(eligible)==1 else None
+
     def resolve(self,public,private=None,c=None,canonical_private=False):
         if c is None:
             with self.engine.connect() as conn:
@@ -444,19 +503,7 @@ class CxRepository:
             except ValueError:raise CxError(5001,reason='invalid_private_identity_format')
             target=requested
             if requested not in item['private_identities']:
-                # Fixed SIP Digest bootstrap: I-CSCF can supply a telephone
-                # number from the IMPU before the UE has authenticated.
-                # Only an EXACT public URI user-part match is accepted, and
-                # only when the public identity has one unambiguous Digest owner.
-                aliases=d.get('digest_identity_aliases',{})
-                target=aliases.get(requested)
-                if target is None and d.get('service_type')=='fixed_voice' and item['identity'].startswith('sip:'):
-                    user,sep,domain=item['identity'][4:].partition('@')
-                    candidate=requested.partition('@')
-                    if sep and candidate[2]==domain and candidate[0] in (user,user.lstrip('+')):
-                        eligible=[identity for identity in item['private_identities']
-                                  if 'SIP Digest' in self.authentication_schemes({'definition':d,'private':identity})]
-                        if len(eligible)==1:target=eligible[0]
+                target=self.lookup_target(d,item,requested)
                 if target is None:
                     # 3GPP TS 29.228 6.1.1.1, 6.1.2.1, 6.3.1: an identity that
                     # does not exist in the HSS is DIAMETER_ERROR_USER_UNKNOWN;
