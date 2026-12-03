@@ -160,3 +160,24 @@ def test_unknown_source_column_stops(hss, tmp_path):
     c.commit(); c.close()
     with pytest.raises(tool.MigrationError, match='surprise'):
         run(hss, udr, pcf)
+
+
+def test_rows_only_in_the_write_ahead_log_are_migrated(hss, tmp_path):
+    """A PCF that stopped without a checkpoint leaves committed rows in -wal."""
+    udr, pcf = make_sources(tmp_path)
+    writer = sqlite3.connect(pcf)
+    writer.execute('PRAGMA journal_mode=WAL')
+    writer.execute('PRAGMA wal_autocheckpoint=0')
+    writer.execute("INSERT INTO pcf_meta VALUES('only_in_wal','yes')")
+    writer.commit()  # committed, still open: the row is only in pcf.db-wal
+    wal = Path(str(pcf) + '-wal')
+    assert wal.stat().st_size > 0
+    before = (sha(pcf), sha(wal))
+    try:
+        assert status(run(hss, udr, pcf))['pcf_meta'] == 'copied'
+    finally:
+        writer.close()
+    with hss.connect() as c:
+        t = Base.metadata.tables['pcf_meta']
+        assert c.execute(select(t.c.value).where(t.c.key == 'only_in_wal')).scalar() == 'yes'
+    assert (sha(pcf), sha(wal)) == before

@@ -9,7 +9,9 @@ HSS database (schema version 2), without data loss.
 - A target table that already holds exactly the source data is skipped, so a
   second run changes nothing. A target table that holds anything else stops
   the run before the first write.
-- The SQLite files are opened read-only and never changed or deleted.
+- The SQLite files are never opened: the tool reads a temporary copy that
+  includes the -wal file, so committed data still in the write-ahead log is
+  migrated too. An integrity check of the copy must pass.
 - --dry-run performs every check and writes nothing.
 
 Usage:
@@ -20,8 +22,10 @@ import argparse
 import datetime
 import hashlib
 import json
+import shutil
 import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import sqlalchemy
@@ -82,6 +86,26 @@ def checksum(rows):
         digest.update(row.encode())
         digest.update(b'\n')
     return digest.hexdigest()
+
+
+def snapshot(path, workdir):
+    """Copy a SQLite file with its -wal and -shm files. Opening the copy
+    replays committed transactions that are still only in the write-ahead
+    log; the original files are never opened."""
+    source = Path(path)
+    copy = Path(workdir) / source.name
+    for suffix in ('', '-wal', '-shm'):
+        part = Path(str(source) + suffix)
+        if part.exists():
+            shutil.copy2(part, str(copy) + suffix)
+    conn = sqlite3.connect(copy)
+    try:
+        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        if conn.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+            raise MigrationError(f'{path} failed the SQLite integrity check')
+    finally:
+        conn.close()
+    return copy
 
 
 def source_rows(path, name, target):
@@ -145,25 +169,27 @@ def migrate(engine, metadata, sources, dry_run=False, log=print):
         if (version or 0) < 2:
             raise MigrationError(f'HSS database schema is version {version}; start the HSS once to upgrade it to 2')
         plan = []
-        for path, tables in sources:
-            if path is None:
+        workdir = tempfile.TemporaryDirectory(prefix='pyhss-migrate-')
+        for original, tables in sources:
+            if original is None:
                 continue
-            if not Path(path).is_file():
-                raise MigrationError(f'{path} does not exist')
+            if not Path(original).is_file():
+                raise MigrationError(f'{original} does not exist')
+            path = snapshot(original, tempfile.mkdtemp(dir=workdir.name))
             for name in tables:
                 table = metadata.tables[name]
                 columns, rows = source_rows(path, name, table)
                 if columns is None:
-                    report.append({'source': str(path), 'table': name, 'status': 'not_in_source'})
+                    report.append({'source': str(original), 'table': name, 'status': 'not_in_source'})
                     continue
                 existing = target_rows(conn, table, columns)
                 if existing and checksum(existing) == checksum(rows) and len(existing) == len(rows):
-                    report.append({'source': str(path), 'table': name, 'status': 'already_migrated', 'rows': len(rows)})
+                    report.append({'source': str(original), 'table': name, 'status': 'already_migrated', 'rows': len(rows)})
                     continue
                 if existing:
                     raise MigrationError(
-                        f'{name} already holds {len(existing)} rows that differ from {path}; nothing was written')
-                plan.append((path, table, columns, rows))
+                        f'{name} already holds {len(existing)} rows that differ from {original}; nothing was written')
+                plan.append((original, table, columns, rows))
         conn.rollback()  # end the read transaction before the write transaction
         if dry_run:
             for path, table, columns, rows in plan:
