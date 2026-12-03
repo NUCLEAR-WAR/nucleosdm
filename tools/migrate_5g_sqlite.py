@@ -169,7 +169,9 @@ def migrate(engine, metadata, sources, dry_run=False, log=print):
         if (version or 0) < 3:
             raise MigrationError(f'HSS database schema is version {version}; start the HSS once to upgrade it to 3')
         inspector = sqlalchemy.inspect(conn)
-        for _, tables in sources:
+        for path, tables in sources:
+            if path is None:
+                continue
             for name in tables:
                 if not table_matches_model(inspector, metadata.tables[name], name):
                     raise MigrationError(f'{name} in the HSS database does not have the schema v3 layout; nothing was written')

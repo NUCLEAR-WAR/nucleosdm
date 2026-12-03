@@ -1,5 +1,7 @@
 # Copyright 2025 sysmocom - s.f.m.c. GmbH <info@sysmocom.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import datetime
+import decimal
 import sys
 import time
 
@@ -8,27 +10,32 @@ from sqlalchemy.engine import Engine
 from sqlalchemy_utils import create_database, database_exists
 
 
-def _python_type(column_type):
+def _category(column_type):
+    """Kind of value a column holds. Integer and boolean are one kind (MySQL
+    stores booleans as TINYINT); float and decimal are one kind (a reflected
+    MySQL DOUBLE reads as Decimal, the model's Double as float)."""
     try:
-        return column_type.python_type
+        python_type = column_type.python_type
     except NotImplementedError:
         return None
+    for category, types in (("integer", (int,)), ("real", (float, decimal.Decimal)), ("text", (str,)),
+                            ("bytes", (bytes,)), ("time", (datetime.datetime, datetime.date))):
+        if issubclass(python_type, types):
+            return category
+    return None
 
 
 def table_matches_model(inspector, model, name):
-    """Same column names, and compatible value types: a column the model reads
-    as text must not hold booleans or numbers. Integer and boolean are
-    compatible (MySQL stores both as integers)."""
+    """Same column names, and the same kind of value in every column: a column
+    the model reads as text must not hold booleans or numbers."""
     if model is None:
         return False
     found = {column["name"]: column["type"] for column in inspector.get_columns(name)}
     if set(found) != {column.name for column in model.columns}:
         return False
     for column in model.columns:
-        have, want = _python_type(found[column.name]), _python_type(column.type)
-        if have is None or want is None:
-            continue
-        if not (issubclass(have, want) or issubclass(want, have)):
+        have, want = _category(found[column.name]), _category(column.type)
+        if have is not None and want is not None and have != want:
             return False
     return True
 
