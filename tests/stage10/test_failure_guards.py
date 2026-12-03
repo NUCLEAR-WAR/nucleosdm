@@ -14,5 +14,6 @@ def test_ppr_version_audit():
  assert 'ppa_confirmed' in s
 def test_no_default_scscf():
  s=(ROOT/'services/apiService.py').read_text()
- assert "scscf = state.get('scscf')" in s
+ # The RTR destination is the S-CSCF stored for the selected registration set.
+ assert "scscf = selected_group.get('scscf')" in s
  assert 'destination_host = urlsplit' in s
