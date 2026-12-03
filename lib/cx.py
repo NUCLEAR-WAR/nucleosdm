@@ -169,6 +169,12 @@ class CxService:
         token_avp=self.one(children,610,VENDOR,False)
         profile=self.repo.resolve(public,private);canonical=profile.get('canonical_private') or profile['private']
         scheme=self.authentication_scheme(dict(profile,private=canonical),requested)
+        # A lookup name (stored alias or derived from the public identity) is
+        # not a private identity of the user (TS 29.228 6.3.1 steps 1 and 3). It
+        # is accepted for the first SIP Digest challenge only and never selects
+        # AKA: no vectors are generated and the SQN is not advanced.
+        if profile.get('requested_private')!=canonical and scheme!='SIP Digest':
+            raise CxError(5006,reason='lookup_name_cannot_select_aka')
         # A fixed-Digest initial REGISTER can reach Cx with a bootstrap
         # User-Name derived from the public identity. The repository has
         # already validated its association with a unique provisioned IMPI.
