@@ -175,9 +175,11 @@ def test_rows_only_in_the_write_ahead_log_are_migrated(hss, tmp_path):
     before = (sha(pcf), sha(wal))
     try:
         assert status(run(hss, udr, pcf))['pcf_meta'] == 'copied'
+        # Compare while the writer is open: closing the last connection is
+        # what checkpoints the log into pcf.db and removes pcf.db-wal.
+        assert (sha(pcf), sha(wal)) == before
     finally:
         writer.close()
     with hss.connect() as c:
         t = Base.metadata.tables['pcf_meta']
         assert c.execute(select(t.c.value).where(t.c.key == 'only_in_wal')).scalar() == 'yes'
-    assert (sha(pcf), sha(wal)) == before
