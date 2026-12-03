@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cx: USER_DEREGISTRATION and USER_DEREGISTRATION_STORE_SERVER_NAME accept several Public-Identity AVPs, or none together with the User-Name, like the other de-registration types (TS 29.228 Table 6.1.2.1). Before, exactly one was required.
+- Cx: S-CSCF names are compared as SIP URIs (TS 29.228 clause 6, RFC 3261 19.1.4) in MAR and SAR, so a difference in the case of scheme or host no longer yields `DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED` or `DIAMETER_UNABLE_TO_COMPLY`.
+- Cx: a Server-Assignment-Request with SCSCF-Restoration-Info, Wildcarded-Public-Identity or SAR-Flags is no longer rejected with `DIAMETER_ERROR_FEATURE_UNSUPPORTED`. These AVPs have no M-bit and are ignored (TS 29.229 Table 6.3.0.1 NOTE 1a); restoration data is neither stored nor returned.
 - Diameter decoder: the Vendor-Id of an AVP is read whenever the 'V' flag is set, also together with the 'P' flag (RFC 6733 4.1); before, only the flag bytes `c0` and `80` were recognised. String and octet AVPs such as User-Name, Public-Identity, Server-Name and User-Data are never decoded as Grouped, whatever their content looks like.
 - Cx: a Server-Assignment-Request that names a SIP Digest lookup name instead of the private identity is answered with `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` also when the lookup name is derived from the public identity and not stored as an alias. `tools/diagnose_cx.py` reports such a name as `digest_lookup_alias` with its authentication identity.
 - Cx: a private identity that is not provisioned is answered with `DIAMETER_ERROR_USER_UNKNOWN` again, also when the public identity of the request exists; `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` is kept for identities that exist and belong to different users (3GPP TS 29.228 6.1.1.1).

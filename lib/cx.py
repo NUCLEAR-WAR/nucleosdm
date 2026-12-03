@@ -17,6 +17,37 @@ from cx_repository import CxRepository,CxError,public_key,private_key
 from milenage import Milenage
 
 CX_APP=16777216
+
+def _sip_uri_parts(uri):
+    scheme,sep,rest=uri.partition(':')
+    if not sep or scheme.lower() not in ('sip','sips'):raise ValueError('not a SIP URI')
+    rest,_,headers=rest.partition('?')
+    hostpart,*parameters=rest.split(';')
+    user,at,hostport=hostpart.rpartition('@')
+    if hostport.startswith('['):
+        host,_,port=hostport.partition(']');host+=']';port=port[1:] if port.startswith(':') else ''
+    else:host,_,port=hostport.partition(':')
+    if not host:raise ValueError('SIP URI without host')
+    values={}
+    for parameter in parameters:
+        name,_,value=parameter.partition('=')
+        values[name.lower()]=value.lower()
+    return scheme.lower(),user if at else None,host.lower(),port,values,headers
+
+def sip_uri_equal(first,second):
+    """S-CSCF names are compared as SIP URIs (TS 29.228 clause 6, RFC 3261 19.1.4)."""
+    if first is None or second is None:return first is second
+    if first==second:return True
+    try:a=_sip_uri_parts(first);b=_sip_uri_parts(second)
+    except (ValueError,AttributeError):return False
+    # Scheme and host are case-insensitive, the user part is not. A port or
+    # header that only one URI has makes them different.
+    if a[:4]!=b[:4] or a[5]!=b[5]:return False
+    for name in set(a[4])|set(b[4]):
+        if name in a[4] and name in b[4]:
+            if a[4][name]!=b[4][name]:return False
+        elif name in ('transport','user','ttl','method','maddr'):return False
+    return True
 VENDOR=10415
 
 class CxService:
@@ -218,7 +249,7 @@ class CxService:
                 if token_avp:
                     token=bytes.fromhex(token_avp['misc_data'])
                     if len(token)!=30:raise CxError(5004,False,(610,VENDOR,token_avp['misc_data']))
-                    if state['scscf']!=server:raise CxError(5012,False)
+                    if not sip_uri_equal(state['scscf'],server):raise CxError(5012,False)
                     sqn_ms,mac=Milenage(b'\0\0').generate_resync(token[16:],key,opc,token[:16])
                     if not hmac.compare_digest(mac,token[-8:]):raise CxError(4001,False)
                     # Never roll back SQN on an old valid AUTS replay.
@@ -233,10 +264,10 @@ class CxService:
                         self.avp(609,rand+autn,VENDOR)+self.avp(610,xres,VENDOR)+self.avp(625,ck,VENDOR)+self.avp(626,ik,VENDOR))
                 c.execute(update(self.repo.auc).where(self.repo.auc.c.auc_id==auc['auc_id']).values(sqn=sqn+count))
             group=deepcopy(self.repo.group(state,profile['public']['set_id']))
-            if state['scscf']!=server:
+            if not sip_uri_equal(state['scscf'],server):
                 for current in state['groups'].values():current['known_private']=[]
                 group['known_private']=[]
-            if group['state']!='registered' or state['scscf']!=server:
+            if group['state']!='registered' or not sip_uri_equal(state['scscf'],server):
                 if profile['private'] not in group['pending']:group['pending'].append(profile['private'])
             state['groups'][profile['public']['set_id']]=group
             state.update(scscf=server,realm=self.text(avps,296),peer=self.text(avps,264)+';'+bytes.fromhex(self.d.OriginHost).decode())
@@ -249,7 +280,10 @@ class CxService:
         if available not in (0,1):raise CxError(5004,False,(624,VENDOR,self.one(avps,624,VENDOR)['misc_data']))
         private=self.text(avps,1,required=False);server=self.text(avps,602,VENDOR)
         public_avps=self.values(avps,601,VENDOR)
-        if typ in (0,1,2,3,5,7,9,10) and len(public_avps)!=1:
+        # TS 29.228 Table 6.1.2.1: exactly one Public Identity for every type
+        # except the de-registration types 4, 5, 6, 7, 8 and 11, which may carry
+        # several, or none when the Private Identity is present.
+        if typ in (0,1,2,3,9,10) and len(public_avps)!=1:
             raise CxError(5009 if len(public_avps)>1 else 5005,False,(601,VENDOR,''))
         if typ in (1,2,9,10) and private is None:raise CxError(5005,False,(1,0,''))
         publics=[bytes.fromhex(a['misc_data']).decode() for a in public_avps]
@@ -267,7 +301,11 @@ class CxService:
             # the public identity alike.
             raise CxError(5002)
         # Optional restoration/wildcard features are not negotiated or silently applied.
-        if self.values(avps,634,VENDOR) or self.values(avps,639,VENDOR) or self.integer(avps,655,default=0):raise CxError(5011)
+        # SCSCF-Restoration-Info, Wildcarded-Public-Identity and SAR-Flags carry
+        # no M-bit: a receiver that does not implement them must not reject the
+        # request (TS 29.229 Table 6.3.0.1 NOTE 1a). They are ignored; 5011 is
+        # reserved for Supported-Features negotiation (TS 29.229 7.2.1). Nothing
+        # is stored for them and no restoration data is returned.
         payload='';code=2001;experimental=False
         if typ in (0,1,2,3) and not available:
             profile=profiles[0];chosen=profile['private'] or self.repo.default_authentication_identity(profile)
@@ -283,9 +321,9 @@ class CxService:
                 seen.add((ident,set_id))
                 state=states.setdefault(ident,self.repo.state(profile,c));group=deepcopy(self.repo.group(state,set_id))
                 if typ==0:
-                    if state['scscf']!=server:raise CxError(5012,False)
+                    if not sip_uri_equal(state['scscf'],server):raise CxError(5012,False)
                     continue
-                if state['scscf'] and state['scscf']!=server:raise CxError(5005,server_name=state['scscf'])
+                if state['scscf'] and not sip_uri_equal(state['scscf'],server):raise CxError(5005,server_name=state['scscf'])
                 if typ in (1,2):
                     private=profile['private'];group['state']='registered'
                     if private not in group['registered']:group['registered'].append(private)
