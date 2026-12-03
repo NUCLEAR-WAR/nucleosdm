@@ -22,6 +22,9 @@ def autouse_fixtures(create_test_db, run_pyhss_api):
 def payload_without_last_modified(payload):
     assert "last_modified" in payload
     del payload["last_modified"]
+    # IMS subscriber answers also carry the derived Cx definition ("cx");
+    # the tests/test_cx_* suites check it, these tests check the native row.
+    payload.pop("cx", None)
     return payload
 
 
@@ -249,7 +252,7 @@ class IMS_Subscriber(unittest.TestCase):
         "msisdn": "5231231",
         "msisdn_list": "5231231",
         "imsi": "5231231",
-        "ifc_path": "fdasfd.xml",
+        "ifc_path": "default_ifc.xml",
         "sh_profile": "fdasfd.xml",
     }
 
@@ -264,6 +267,8 @@ class IMS_Subscriber(unittest.TestCase):
         r = requests.get(str(base_url) + '/ims_subscriber/' + str(self.__class__.ims_subscriber_id))
         #Add IMS_Subscriber ID into Template for Validating
         self.__class__.template_data['ims_subscriber_id'] = self.__class__.ims_subscriber_id
+        # msisdn_list is stored normalised, as a JSON list of E.164 digits
+        self.__class__.template_data['msisdn_list'] = '["5231231"]'
         self.__class__.template_data['pcscf'] = None
         self.__class__.template_data['pcscf_active_session'] = None
         self.__class__.template_data['pcscf_peer'] = None
@@ -688,7 +693,7 @@ class GeoRed_IMS(unittest.TestCase):
         "msisdn": "5231231",
         "msisdn_list": "5231231",
         "imsi": "5231231",
-        "ifc_path": "fdasfd.xml",
+        "ifc_path": "default_ifc.xml",
         "sh_profile": "fdasfd.xml",
     }
 
@@ -703,6 +708,8 @@ class GeoRed_IMS(unittest.TestCase):
         r = requests.get(str(base_url) + '/ims_subscriber/' + str(self.__class__.ims_subscriber_id))
         #Add IMS_Subscriber ID into Template for Validating
         self.__class__.ims_template_data['ims_subscriber_id'] = self.__class__.ims_subscriber_id
+        # msisdn_list is stored normalised, as a JSON list of E.164 digits
+        self.__class__.ims_template_data['msisdn_list'] = '["5231231"]'
         self.__class__.ims_template_data['pcscf'] = None
         self.__class__.ims_template_data['pcscf_active_session'] = None
         self.__class__.ims_template_data['pcscf_peer'] = None
