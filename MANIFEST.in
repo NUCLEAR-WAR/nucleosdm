@@ -4,6 +4,7 @@ include config.yaml pyproject.toml requirements-test.txt CHANGELOG.md
 recursive-include lib *.asn1
 recursive-include docs *.md *.png *.gif
 recursive-include tools *.json
+recursive-include tools *.ps1
 recursive-include systemd *.service
 recursive-include docker *
 recursive-include debian *

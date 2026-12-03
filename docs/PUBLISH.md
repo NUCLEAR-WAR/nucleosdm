@@ -3,6 +3,20 @@
 The original `NUCLEAR-WAR/pyhss` fork must remain intact. These commands target
 only `NUCLEAR-WAR/nucleosdm`; do not mirror-push to the fork.
 
+## From this prepared Windows checkout
+
+`NUCLEAR-WAR/nucleosdm` has been created as an empty public standalone repository.
+When API access is blocked in the assistant's execution environment, run
+`tools/publish_migration.ps1` in your normal PowerShell terminal. It verifies
+the destination and history, opens the official GitHub CLI sign-in flow, checks
+the account and pushes only `main`, `devel` and the baseline tag. Authorize the
+repository and workflow permissions needed by the prepared CI files.
+
+Credentials are handled by GitHub CLI and a child-process authorization header;
+the helper does not print tokens, add them to remote URLs, write them to the
+repository, or change Git's global credential-helper configuration. It does not
+force-push, create a release or change the old fork.
+
 ## From the prepared Git bundle
 
 Create an empty public GitHub repository named `nucleosdm` under `NUCLEAR-WAR`.
