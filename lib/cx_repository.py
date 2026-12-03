@@ -390,10 +390,13 @@ class CxRepository:
             if present and not clear_authentication_pending:
                 current=self.validate_definition(json.loads(present._mapping['definition']))
                 before=deepcopy(current);after=deepcopy(d)
-                for field in ('unregistered_service','unregistered_service_policy'):
+                # Fields that may change while registered: routing policy, SIP
+                # Digest authentication data (pushed to the S-CSCF, TS 29.228
+                # 6.5.2.4) and charging addresses (TS 29.228 6.5.2.3).
+                for field in ('unregistered_service','unregistered_service_policy','digest_ha1','charging'):
                     before.pop(field,None);after.pop(field,None)
                 if before==after and current!=d:
-                    # Routing-policy-only edit: do not rebuild the identity index
+                    # Policy-only edit: do not rebuild the identity index
                     # or disturb an assigned/registered subscriber's runtime state.
                     c.execute(update(self.profiles).where(self.profiles.c.ims_subscriber_id==profile_id).values(definition=json.dumps(d)))
                     return d

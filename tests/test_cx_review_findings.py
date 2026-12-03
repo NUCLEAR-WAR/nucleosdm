@@ -181,8 +181,19 @@ def test_unknown_identity_miss_is_remembered_until_ims_rows_change(lab):
         repo.find(unknown, 'private', c)
     assert ('private', unknown) in repo._legacy_misses
     stamp = repo._legacy_misses[('private', unknown)][1]
-    from database import IMS_SUBSCRIBER
-    d.database.UpdateObj(IMS_SUBSCRIBER, {'ifc_path': 'default_ifc.xml'}, profiles[0][0]['ims_subscriber_id'], True)
+    from sqlalchemy import update
+    with repo.engine.begin() as c:  # an IMS row changed (later timestamp)
+        c.execute(update(repo.ims).where(repo.ims.c.ims_subscriber_id == profiles[0][0]['ims_subscriber_id'])
+                  .values(last_modified='2099-01-01T00:00:00Z'))
     with repo.engine.connect() as c, pytest.raises(CxError):
         repo.find(unknown, 'private', c)
     assert repo._legacy_misses[('private', unknown)][1] != stamp  # a changed row: looked up again
+
+
+def test_password_change_is_allowed_while_registered_but_identities_are_not(lab):
+    d, profiles = lab
+    register(d)
+    ident = profiles[0][0]['ims_subscriber_id']
+    set_definition(d, ident, digest_passwords={IMPI: 'another-password-2'})
+    with pytest.raises(ValueError):
+        set_definition(d, ident, private_identities=[IMPI, 'extra@' + REALM])
