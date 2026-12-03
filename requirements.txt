@@ -24,6 +24,7 @@ influxdb==5.3.1
 
 asn1tools==0.167.0  # vendor-in-deb
 smspdudecoder==2.2.0  # vendor-in-deb
+bitstring>=3.1,<5  # smspdudecoder imports bitstring.BitStream, which 5.x no longer has
 
 PyMySQL>=1.1,<2
 

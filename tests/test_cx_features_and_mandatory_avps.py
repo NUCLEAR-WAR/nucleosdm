@@ -49,6 +49,7 @@ def test_supported_features_without_feature_list_is_missing_avp(lab):
 def test_unknown_mandatory_avp_is_avp_unsupported_with_failed_avp(lab,command):
     d,_=lab;before=snapshot(d);unknown=d.generate_vendor_avp(9999,'c0',VENDOR,'00000001')
     if command==301:avps,_=sar(d,1,extra=unknown)
+    elif command==302:avps,_=request(d,302,private=None,extra=unknown)  # no User-Name in LIR
     else:avps,_=request(d,command,extra=unknown)
     assert result(d,avps)==('base',5001)
     assert failed_codes(d,avps)==[(9999,VENDOR)]
