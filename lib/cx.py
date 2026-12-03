@@ -62,10 +62,12 @@ REQUEST_AVPS={
     302:_COMMON|{(633,VENDOR),(601,VENDOR),(623,VENDOR),(650,VENDOR)},
     303:_COMMON|{(1,0),(601,VENDOR),(612,VENDOR),(607,VENDOR),(602,VENDOR)},
 }
-# Cx features this HSS supports, by (Vendor-Id, Feature-List-ID): none.
-# TS 29.229 7.1.1 lists SiFC (bit 0), AliasInd (bit 1), IMSRestorationInd
-# (bit 2) and P-CSCF-Restoration-mechanism (bit 3) in Feature-List-ID 1.
-SUPPORTED_FEATURES={}
+# Cx features this HSS supports, by (Vendor-Id, Feature-List-ID).
+# TS 29.229 7.2.1 Table 7.2.1.1-1, Feature-List-ID 1: SiFC (bit 0),
+# AliasInd (bit 1), IMSRestorationInd (bit 2), P-CSCF-Restoration-mechanism
+# (bit 3). Supported: AliasInd.
+ALIAS_IND=1<<1
+SUPPORTED_FEATURES={(VENDOR,1):ALIAS_IND}
 
 class CxService:
     def __init__(self,diameter,config):
@@ -152,7 +154,7 @@ class CxService:
         """TS 29.229 7.2.1. A Supported-Features AVP with the M-bit names
         features required for the request; one this HSS does not support gives
         DIAMETER_ERROR_FEATURE_UNSUPPORTED. Without the M-bit it is offered
-        only and ignored. The answer lists the supported features: none."""
+        only and ignored. Every answer lists the supported features."""
         for item in self.values(avps,628,VENDOR):
             children=item.get('sub_avps',[])
             vendor=self.one(children,266,0)
@@ -164,6 +166,31 @@ class CxService:
             if self.mandatory(item) and features&~SUPPORTED_FEATURES.get((vendor,identifier),0):
                 raise CxError(5011,reason='required_feature_unsupported')
 
+    def offered_features(self,avps,vendor=VENDOR,identifier=1):
+        """Feature bits the peer lists in its Supported-Features AVPs for
+        (vendor, Feature-List-ID), with or without the M-bit."""
+        bits=0
+        for item in self.values(avps,628,VENDOR):
+            children=item.get('sub_avps',[])
+            try:
+                if (int(self.one(children,266,0)['misc_data'],16)==vendor and
+                        int(self.one(children,629,VENDOR)['misc_data'],16)==identifier):
+                    bits|=int(self.one(children,630,VENDOR)['misc_data'],16)
+            except (CxError,ValueError,TypeError,KeyError):continue
+        return bits
+
+    def supported_features(self,mandatory=False):
+        """TS 29.229 7.2.1: every answer lists the complete set of supported
+        features, without the M-bit; a request lists the features it needs,
+        with the M-bit."""
+        result=''
+        for (vendor,identifier),bits in sorted(SUPPORTED_FEATURES.items()):
+            children=(self.d.generate_avp(266,'40',f'{vendor:08x}')+
+                      self.d.generate_vendor_avp(629,'80',VENDOR,f'{identifier:08x}')+
+                      self.d.generate_vendor_avp(630,'80',VENDOR,f'{bits:08x}'))
+            result+=self.d.generate_vendor_avp(628,'c0' if mandatory else '80',VENDOR,children)
+        return result
+
     def answer(self,packet,avps,code,payload='',experimental=False,failed=None,raw_failed=None):
         sid=self.values(avps,263)
         result=self.d.generate_avp(263,'40',sid[0]['misc_data']) if sid else ''
@@ -173,6 +200,7 @@ class CxService:
         if experimental:result+=self.grouped(297,self.avp(266,VENDOR,integer=True)+self.avp(298,code,integer=True),vendor=0)
         else:result+=self.avp(268,code,integer=True)
         result+=payload
+        result+=self.supported_features()
         if raw_failed:result+=self.grouped(279,raw_failed,vendor=0)
         elif failed:
             avp_code,vendor,data=failed
@@ -301,15 +329,15 @@ class CxService:
                     if not hmac.compare_digest(mac,token[-8:]):raise CxError(4001,False)
                     # Never roll back SQN on an old valid AUTS replay.
                     sqn=max(sqn,sqn_ms+1)
-                if sqn<0 or sqn+count>0xffffffffffff:raise CxError(5012,False)
+                sqns,stored=self.sqn_plan(sqn,int(auc['sqn'] or 0),count)
                 mcc,mnc=self.repo.network_codes()
                 plmn=bytes.fromhex(self.d.EncodePLMN(mcc,mnc))
                 crypto=Milenage(amf)
-                for number in range(count):
-                    rand,xres,autn,ck,ik=crypto.generate_maa_vector(key,opc,sqn+number,plmn)
+                for number,value in enumerate(sqns):
+                    rand,xres,autn,ck,ik=crypto.generate_maa_vector(key,opc,value,plmn)
                     vectors+=self.grouped(612,self.avp(613,number,VENDOR,True)+self.avp(608,scheme,VENDOR)+
                         self.avp(609,rand+autn,VENDOR)+self.avp(610,xres,VENDOR)+self.avp(625,ck,VENDOR)+self.avp(626,ik,VENDOR))
-                c.execute(update(self.repo.auc).where(self.repo.auc.c.auc_id==auc['auc_id']).values(sqn=sqn+count))
+                c.execute(update(self.repo.auc).where(self.repo.auc.c.auc_id==auc['auc_id']).values(sqn=stored))
             group=deepcopy(self.repo.group(state,profile['public']['set_id']))
             if not sip_uri_equal(state['scscf'],server):
                 for current in state['groups'].values():current['known_private']=[]
@@ -320,6 +348,32 @@ class CxService:
             state.update(scscf=server,realm=self.text(avps,296),peer=self.text(avps,264)+';'+bytes.fromhex(self.d.OriginHost).decode())
             self.repo.save(state,c)
         return 2001,payload+self.avp(607,count,VENDOR,True)+vectors,False
+
+    def sqn_plan(self,start,stored,count):
+        """SQNs for count IMS AKA vectors and the SQN stored afterwards.
+
+        start is the stored SQN, raised after a verified resynchronisation.
+        Without cx.sqn_index the vectors take start, start+1, ... as before.
+
+        With cx.sqn_index (0..31) the vectors use the array scheme of TS 33.102
+        Annex C: SQN = SEQ || IND with a 5-bit IND, IMS vectors with their own
+        IND (C.3.4: per requesting node type). The AuC row is shared with the
+        5G UDM, which reads the SQN without a lock, generates its vector with it
+        and stores it advanced by one SEQ (and its UDR by up to one more) only
+        afterwards. IMS vectors therefore start three SEQ above the stored one,
+        so no IMS SQN can equal one the UDM is using at that moment, and the
+        stored SQN ends one SEQ above the last IMS vector with the UDM's own IND
+        bits kept, so its next vector is newer than all of them."""
+        index=self.settings.get('sqn_index')
+        if index is None:
+            sqns=[start+number for number in range(count)];final=start+count
+        else:
+            if type(index) is not int or not 0<=index<32:raise ValueError('cx.sqn_index must be 0..31')
+            base=(start>>5)+3
+            sqns=[((base+number)<<5)|index for number in range(count)]
+            final=((base+count)<<5)|(stored&31)
+        if start<0 or final>0xffffffffffff:raise CxError(5012,False)
+        return sqns,final
 
     def sar(self,avps):
         typ=self.integer(avps,614);available=self.integer(avps,624)
@@ -354,9 +408,12 @@ class CxService:
         # reserved for Supported-Features negotiation (TS 29.229 7.2.1). Nothing
         # is stored for them and no restoration data is returned.
         payload='';code=2001;experimental=False
+        # TS 29.229 7.2.1 AliasInd: with an S-CSCF that supports it, every
+        # Public User Identity carries its AliasIdentityGroupID (TS 29.228 7.7).
+        alias_ind=bool(self.offered_features(avps)&ALIAS_IND)
         if typ in (0,1,2,3) and not available:
             profile=profiles[0];chosen=profile['private'] or self.repo.default_authentication_identity(profile)
-            payload=self.avp(1,chosen)+self.avp(606,self.repo.user_data(profile,chosen),VENDOR)
+            payload=self.avp(1,chosen)+self.avp(606,self.repo.user_data(profile,chosen,alias_ind=alias_ind),VENDOR)
             real_private=[identity for identity in profile['definition']['private_identities'] if identity not in profile['definition'].get('digest_identity_aliases',{})]
             if len(real_private)>1:
                 payload+=self.grouped(632,''.join(self.avp(1,x) for x in real_private))
@@ -403,8 +460,9 @@ class CxService:
                 if typ in (1,2,3):
                     route=dict(scscf=server,realm=self.text(avps,296),
                                peer=self.text(avps,264)+';'+bytes.fromhex(self.d.OriginHost).decode())
-                    # Scoped RTR and PPR must use the route learned for this IRS.
-                    group.update(route)
+                    # Scoped RTR and PPR must use the route learned for this IRS,
+                    # and PPR the features this S-CSCF negotiated.
+                    group.update(route,alias_ind=alias_ind)
                     state.update(route)
                 elif group['state']=='not_registered':
                     for key in ('scscf','realm','peer'):
@@ -455,6 +513,10 @@ class CxService:
             xml = self.repo.user_data(profile, private=private_identity, connection=connection)
             if expected_profile_sha256 is not None and hashlib.sha256(xml.encode('utf-8')).hexdigest()!=expected_profile_sha256:
                 raise ValueError('Effective IMS profile changed; reload before push')
+            # AliasInd only towards an S-CSCF that listed it in its SAR.
+            alias_ind = bool(group.get('alias_ind'))
+            if alias_ind:
+                xml = self.repo.user_data(profile, private=private_identity, connection=connection, alias_ind=True)
         import uuid
         sid = bytes.fromhex(self.d.OriginHost).decode() + ';cx-ppr;' + uuid.uuid4().hex
         payload = self.avp(263, sid)
@@ -465,6 +527,9 @@ class CxService:
         payload += self.avp(293, destination_host) + self.avp(283, destination_realm)
         payload += self.avp(1, private_identity)
         payload += self.avp(606, xml, VENDOR)
+        if alias_ind:
+            # The request is built with AliasInd: list it with the M-bit (TS 29.229 7.2.1).
+            payload += self.supported_features(mandatory=True)
         return self.d.generate_diameter_packet('01', 'c0', 305, CX_APP,
                                                self.d.generate_id(4), self.d.generate_id(4), payload)
 

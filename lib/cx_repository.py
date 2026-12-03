@@ -762,10 +762,11 @@ class CxRepository:
                     'acknowledged_version':row['profile_version'] if status=='success' else None,
                     'stale_after_push':(int(current[0]) if current else 0)!=row['profile_version']}
 
-    def user_data(self,profile,private=None,*,connection=None):
+    def user_data(self,profile,private=None,*,connection=None,alias_ind=False):
         root=self.xml(profile['record']);d=profile['definition'];set_id=profile['public']['set_id']
         private=private or d['private_identities'][0]
-        if root.find('PrivateID') is None:ET.SubElement(root,'PrivateID')
+        # TS 29.228 Annex A: PrivateID is the first element of IMSSubscription.
+        if root.find('PrivateID') is None:root.insert(0,ET.Element('PrivateID'))
         root.find('PrivateID').text=private
         wanted=[x for x in d['public_identities'] if x['set_id']==set_id]
         by_key={x['identity']:x for x in wanted};seen=set()
@@ -799,4 +800,27 @@ class CxRepository:
                 service_profiles[0].append(element)
         for sp in service_profiles:
             if not sp.findall('PublicIdentity'):root.remove(sp)
+        if alias_ind:self.alias_groups(root,set_id)
         return ET.tostring(root,encoding='unicode')
+
+    @staticmethod
+    def alias_groups(root,set_id):
+        """AliasInd (TS 29.229 7.2.1): every Public User Identity gets an
+        AliasIdentityGroupID (TS 29.228 7.7). Identities that share a service
+        profile within an implicit registration set are aliases (TS 23.008), so
+        the group is the service profile: one ID per ServiceProfile of the set.
+        The element goes to PublicIdentity/Extension/Extension, after
+        IdentityType and WildcardedPSI, and after DisplayName (Annex A)."""
+        def child(parent,tag,after):
+            found=parent.find(tag)
+            if found is not None:return found
+            element=ET.Element(tag);position=0
+            for index,existing in enumerate(list(parent)):
+                if existing.tag in after:position=index+1
+            parent.insert(position,element);return element
+        for number,sp in enumerate(root.findall('ServiceProfile'),start=1):
+            for identity in sp.findall('PublicIdentity'):
+                first=child(identity,'Extension',('BarringIndication','Identity'))
+                second=child(first,'Extension',('IdentityType','WildcardedPSI'))
+                group=child(second,'AliasIdentityGroupID',('DisplayName',))
+                group.text=f'{set_id}-{number}'

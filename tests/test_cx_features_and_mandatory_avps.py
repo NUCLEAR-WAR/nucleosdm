@@ -18,25 +18,40 @@ def failed_codes(d,avps):
     return [(child['avp_code'],child.get('vendor_id') or 0) for child in d.cx.one(avps,279)['sub_avps']]
 
 
-@pytest.mark.parametrize('bit',[0,1,2,3])
+def listed(d,avps):
+    """Feature bits of the answer's Supported-Features (vendor 10415, list 1),
+    which never carries the M-bit (TS 29.229 7.2.1)."""
+    items=d.cx.values(avps,628,VENDOR)
+    assert len(items)==1 and not int(items[0]['avp_flags'],16)&0x40
+    return d.cx.offered_features(avps)
+
+
+@pytest.mark.parametrize('bit',[0,2,3])
 def test_required_feature_is_answered_with_feature_unsupported(lab,bit):
     d,_=lab;before=snapshot(d)
     avps,_=request(d,300,extra=features(d,1<<bit));assert result(d,avps)==('experimental',5011)
-    assert not d.cx.values(avps,628,VENDOR)  # this HSS supports no features
+    assert listed(d,avps)==0b10  # the answer still lists what the HSS supports: AliasInd
     assert snapshot(d)==before
+
+
+def test_required_alias_ind_is_supported(lab):
+    d,_=lab
+    avps,_=request(d,300,extra=features(d,0b10));assert result(d,avps)==('experimental',2001)
+    assert listed(d,avps)==0b10
 
 
 def test_offered_feature_without_m_bit_is_ignored(lab):
     d,_=lab
     avps,_=request(d,300,extra=features(d,0b1111,mandatory=False));assert result(d,avps)==('experimental',2001)
-    assert not d.cx.values(avps,628,VENDOR)
+    assert listed(d,avps)==0b10
 
 
 def test_supported_features_without_any_feature_is_accepted(lab):
     d,_=lab
     avps,_=request(d,300,extra=features(d,0));assert result(d,avps)==('experimental',2001)
     avps,_=mar(d);assert result(d,avps)==('base',2001)
-    assert not d.cx.values(avps,628,VENDOR)
+    # Without Supported-Features in the request the answer lists them all.
+    assert listed(d,avps)==0b10
 
 
 def test_supported_features_without_feature_list_is_missing_avp(lab):
@@ -67,3 +82,62 @@ def test_avp_of_another_command_is_unknown_there(lab):
     d,_=lab
     avps,_=request(d,300,extra=d.cx.avp(614,1,VENDOR,True));assert result(d,avps)==('base',5001)
     assert failed_codes(d,avps)==[(614,VENDOR)]
+
+
+def alias_ids(d,avps):
+    import xml.etree.ElementTree as ET
+    root=ET.fromstring(bytes.fromhex(d.cx.one(avps,606,VENDOR)['misc_data']).decode())
+    return {p.findtext('Identity'):p.findtext('Extension/Extension/AliasIdentityGroupID')
+            for p in root.iter('PublicIdentity')}
+
+
+def test_alias_ind_adds_an_alias_group_to_every_public_identity(lab):
+    """TS 29.228 7.7: with AliasInd every Public User Identity has an
+    AliasIdentityGroupID; identities sharing a service profile are aliases."""
+    d,_=lab
+    avps,_=mar(d);assert result(d,avps)==('base',2001)
+    avps,_=sar(d,1,extra=features(d,0b10));assert result(d,avps)==('base',2001)
+    groups=alias_ids(d,avps)
+    assert groups and all(groups.values()) and len(set(groups.values()))==1
+    assert snapshot(d)['groups']['voice']['alias_ind'] is True
+
+
+def test_without_alias_ind_no_alias_group_is_sent(lab):
+    d,_=lab
+    avps,_=mar(d);assert result(d,avps)==('base',2001)
+    avps,_=sar(d,1);assert result(d,avps)==('base',2001)
+    assert set(alias_ids(d,avps).values())=={None}
+    assert snapshot(d)['groups']['voice']['alias_ind'] is False
+
+
+def test_alias_group_element_order_follows_annex_a(lab):
+    import xml.etree.ElementTree as ET
+    root=ET.fromstring('<IMSSubscription><ServiceProfile><PublicIdentity><BarringIndication>0</BarringIndication>'
+        '<Identity>sip:a@x</Identity><Extension><IdentityType>0</IdentityType><Extension><DisplayName>A</DisplayName>'
+        '<Extension><WildcardedIMPU>sip:!.*!@x</WildcardedIMPU></Extension></Extension></Extension></PublicIdentity>'
+        '</ServiceProfile><ServiceProfile><PublicIdentity><Identity>sip:b@x</Identity></PublicIdentity></ServiceProfile>'
+        '</IMSSubscription>')
+    lab[0].cx.repo.alias_groups(root,'voice')
+    first,second=root.findall('ServiceProfile')
+    inner=first.find('PublicIdentity/Extension/Extension')
+    assert [e.tag for e in inner]==['DisplayName','AliasIdentityGroupID','Extension']
+    assert inner.findtext('AliasIdentityGroupID')=='voice-1'
+    assert [e.tag for e in second.find('PublicIdentity')]==['Identity','Extension']
+    assert second.findtext('PublicIdentity/Extension/Extension/AliasIdentityGroupID')=='voice-2'
+
+
+def test_missing_private_id_is_inserted_first(lab):
+    """B6: TS 29.228 Annex A orders PrivateID before ServiceProfile."""
+    import xml.etree.ElementTree as ET
+    d,_=lab
+    repo=d.cx.repo
+    original=repo.xml
+    def without_private(record):
+        root=original(record)
+        for element in root.findall('PrivateID'):root.remove(element)
+        return root
+    repo.xml=without_private
+    avps,_=mar(d);assert result(d,avps)==('base',2001)
+    avps,_=sar(d,1);assert result(d,avps)==('base',2001)
+    root=ET.fromstring(bytes.fromhex(d.cx.one(avps,606,VENDOR)['misc_data']).decode())
+    assert root[0].tag=='PrivateID' and root[0].text
