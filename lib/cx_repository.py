@@ -801,7 +801,20 @@ class CxRepository:
         for sp in service_profiles:
             if not sp.findall('PublicIdentity'):root.remove(sp)
         if alias_ind:self.alias_groups(root,set_id)
+        else:self.strip_alias_groups(root)
         return ET.tostring(root,encoding='unicode')
+
+    @staticmethod
+    def strip_alias_groups(root):
+        """Without AliasInd negotiated no AliasIdentityGroupID is sent (TS 29.229
+        7.2.1); a template may carry some. Extensions left empty go too."""
+        for identity in root.iter('PublicIdentity'):
+            first=identity.find('Extension')
+            second=first.find('Extension') if first is not None else None
+            if second is None:continue
+            for element in second.findall('AliasIdentityGroupID'):second.remove(element)
+            if not len(second):first.remove(second)
+            if not len(first):identity.remove(first)
 
     @staticmethod
     def alias_groups(root,set_id):

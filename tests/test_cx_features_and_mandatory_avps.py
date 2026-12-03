@@ -141,3 +141,17 @@ def test_missing_private_id_is_inserted_first(lab):
     avps,_=sar(d,1);assert result(d,avps)==('base',2001)
     root=ET.fromstring(bytes.fromhex(d.cx.one(avps,606,VENDOR)['misc_data']).decode())
     assert root[0].tag=='PrivateID' and root[0].text
+
+
+def test_template_alias_groups_are_not_sent_without_alias_ind(lab):
+    """default_ifc.xml carries AliasIdentityGroupID 1; without AliasInd none is sent."""
+    import xml.etree.ElementTree as ET
+    root=ET.fromstring('<IMSSubscription><ServiceProfile><PublicIdentity><Identity>sip:a@x</Identity>'
+        '<Extension><IdentityType>0</IdentityType><Extension><AliasIdentityGroupID>1</AliasIdentityGroupID>'
+        '</Extension></Extension></PublicIdentity><PublicIdentity><Identity>sip:b@x</Identity><Extension><Extension>'
+        '<AliasIdentityGroupID>1</AliasIdentityGroupID></Extension></Extension></PublicIdentity></ServiceProfile>'
+        '</IMSSubscription>')
+    lab[0].cx.repo.strip_alias_groups(root)
+    first,second=root.iter('PublicIdentity')
+    assert [e.tag for e in first.find('Extension')]==['IdentityType']
+    assert [e.tag for e in second]==['Identity']
