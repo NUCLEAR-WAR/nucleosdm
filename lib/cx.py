@@ -50,6 +50,23 @@ def sip_uri_equal(first,second):
     return True
 VENDOR=10415
 
+# AVPs of the Cx request ABNFs (TS 29.229 V19.1.0 6.1.1, 6.1.3, 6.1.5, 6.1.7).
+# Anything else falls under *[ AVP ]: ignored without the M-bit, answered with
+# DIAMETER_AVP_UNSUPPORTED when the M-bit is set (RFC 6733 4.1, 7.1.5).
+_COMMON=frozenset({(263,0),(301,0),(260,0),(277,0),(264,0),(296,0),(293,0),(283,0),
+    (621,0),(628,VENDOR),(284,0),(282,0)})
+REQUEST_AVPS={
+    300:_COMMON|{(1,0),(601,VENDOR),(600,VENDOR),(623,VENDOR),(637,VENDOR)},
+    301:_COMMON|{(1,0),(601,VENDOR),(634,VENDOR),(602,VENDOR),(614,VENDOR),(624,VENDOR),
+                 (639,VENDOR),(648,VENDOR),(650,VENDOR),(655,VENDOR),(664,VENDOR)},
+    302:_COMMON|{(633,VENDOR),(601,VENDOR),(623,VENDOR),(650,VENDOR)},
+    303:_COMMON|{(1,0),(601,VENDOR),(612,VENDOR),(607,VENDOR),(602,VENDOR)},
+}
+# Cx features this HSS supports, by (Vendor-Id, Feature-List-ID): none.
+# TS 29.229 7.1.1 lists SiFC (bit 0), AliasInd (bit 1), IMSRestorationInd
+# (bit 2) and P-CSCF-Restoration-mechanism (bit 3) in Feature-List-ID 1.
+SUPPORTED_FEATURES={}
+
 class CxService:
     def __init__(self,diameter,config):
         self.d=diameter;self.repo=CxRepository(diameter.database,config)
@@ -111,7 +128,43 @@ class CxService:
         children+=''.join(self.server(name) for name in dict.fromkeys(names))
         return self.grouped(603,children) if children else ''
 
-    def answer(self,packet,avps,code,payload='',experimental=False,failed=None):
+    @staticmethod
+    def mandatory(avp):
+        return bool(int(avp.get('avp_flags') or '0',16)&0x40)
+
+    def encode_received(self,avp):
+        """An AVP as received, for Failed-AVP. Grouped AVPs are rebuilt from
+        their decoded children."""
+        data=avp.get('misc_data') or ''.join(self.encode_received(child) for child in avp.get('sub_avps',[]))
+        vendor=avp.get('vendor_id') or 0
+        flags=avp.get('avp_flags') or ('c0' if vendor else '40')
+        return self.d.generate_vendor_avp(avp['avp_code'],flags,vendor,data) if vendor else self.d.generate_avp(avp['avp_code'],flags,data)
+
+    def check_avps(self,command,avps):
+        """RFC 6733 7.1.5: an unknown AVP with the M-bit set is answered with
+        DIAMETER_AVP_UNSUPPORTED and the AVP in Failed-AVP."""
+        known=REQUEST_AVPS[command]
+        for avp in avps:
+            if (avp['avp_code'],avp.get('vendor_id') or 0) not in known and self.mandatory(avp):
+                raise CxError(5001,False,raw_failed=self.encode_received(avp),reason=f'unsupported_mandatory_avp_{avp["avp_code"]}')
+
+    def check_features(self,avps):
+        """TS 29.229 7.2.1. A Supported-Features AVP with the M-bit names
+        features required for the request; one this HSS does not support gives
+        DIAMETER_ERROR_FEATURE_UNSUPPORTED. Without the M-bit it is offered
+        only and ignored. The answer lists the supported features: none."""
+        for item in self.values(avps,628,VENDOR):
+            children=item.get('sub_avps',[])
+            vendor=self.one(children,266,0)
+            identifier=self.one(children,629,VENDOR);features=self.one(children,630,VENDOR)
+            try:
+                vendor=int(vendor['misc_data'],16);identifier=int(identifier['misc_data'],16);features=int(features['misc_data'],16)
+                if not 0<=features<2**32:raise ValueError()
+            except (ValueError,TypeError,KeyError):raise CxError(5004,False,raw_failed=self.encode_received(item))
+            if self.mandatory(item) and features&~SUPPORTED_FEATURES.get((vendor,identifier),0):
+                raise CxError(5011,reason='required_feature_unsupported')
+
+    def answer(self,packet,avps,code,payload='',experimental=False,failed=None,raw_failed=None):
         sid=self.values(avps,263)
         result=self.d.generate_avp(263,'40',sid[0]['misc_data']) if sid else ''
         result+=self.d.generate_avp(264,'40',self.d.OriginHost)+self.d.generate_avp(296,'40',self.d.OriginRealm)
@@ -120,7 +173,8 @@ class CxService:
         if experimental:result+=self.grouped(297,self.avp(266,VENDOR,integer=True)+self.avp(298,code,integer=True),vendor=0)
         else:result+=self.avp(268,code,integer=True)
         result+=payload
-        if failed:
+        if raw_failed:result+=self.grouped(279,raw_failed,vendor=0)
+        elif failed:
             avp_code,vendor,data=failed
             if not data and avp_code in (277,607,614,623,624,633,637):data='00000000'
             child=self.d.generate_vendor_avp(avp_code,'c0',vendor,data) if vendor else self.d.generate_avp(avp_code,'40',data)
@@ -137,6 +191,7 @@ class CxService:
             self.one(avps,260)
             if self.integer(avps,277,vendor=0)!=1:raise CxError(5004,False,(277,0,self.one(avps,277)['misc_data']))
             method={300:self.uar,301:self.sar,302:self.lir,303:self.mar}[packet['command_code']]
+            self.check_avps(packet['command_code'],avps);self.check_features(avps)
             code,payload,experimental=method(avps)
             return self.answer(packet,avps,code,payload,experimental)
         except CxError as error:
@@ -144,7 +199,7 @@ class CxService:
                 self.d.logTool.log(service='HSS',level='warning',
                     message=f'Cx {packet["command_code"]} rejected: {error.reason}; result={error.code}; experimental={error.experimental}',
                     redisClient=self.d.redisMessaging)
-            return self.answer(packet,avps,error.code,self.server(error.server_name) if error.server_name else '',error.experimental,error.failed_avp)
+            return self.answer(packet,avps,error.code,self.server(error.server_name) if error.server_name else '',error.experimental,error.failed_avp,error.raw_failed)
         except Exception as error:
             # Backend/profile failures never become success or mutate partial state.
             self.d.logTool.log(service='HSS',level='error',message=f'Cx {packet["command_code"]} failed ({type(error).__name__}): {error}; traceback={traceback.format_exc()}',redisClient=self.d.redisMessaging)

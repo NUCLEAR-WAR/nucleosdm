@@ -20,8 +20,8 @@ from sqlalchemy.dialects.mysql import VARCHAR
 import time
 
 class CxError(Exception):
-    def __init__(self,code,experimental=True,failed_avp=None,server_name=None,reason=None):
-        self.code=code;self.experimental=experimental;self.failed_avp=failed_avp
+    def __init__(self,code,experimental=True,failed_avp=None,server_name=None,reason=None,raw_failed=None):
+        self.code=code;self.experimental=experimental;self.failed_avp=failed_avp;self.raw_failed=raw_failed
         self.server_name=server_name;self.reason=reason
         super().__init__(f'Cx result {code}')
 

@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cx: a request with an AVP that is not in the command's ABNF (TS 29.229 V19.1.0 6.1) and has the M-bit set is answered with `DIAMETER_AVP_UNSUPPORTED` and that AVP in Failed-AVP (RFC 6733 7.1.5); before, it was ignored. Such AVPs without the M-bit are still ignored. The log names the AVP code.
+- Cx: Supported-Features is negotiated as in TS 29.229 7.2.1. This HSS supports no Cx feature: a Supported-Features AVP with the M-bit that requires SiFC, AliasInd, IMSRestorationInd or P-CSCF-Restoration-mechanism is answered with `DIAMETER_ERROR_FEATURE_UNSUPPORTED`; one without the M-bit is ignored; answers carry no Supported-Features. Before, the AVP was ignored and the request processed as if the features were in use.
+
 - Cx: stored lookup names (`digest_identity_aliases`) and lookup names derived from the public identity follow one rule (`CxRepository.lookup_target`, README "Lookup names"). The target is a private identity associated with the public identity that allows SIP Digest; a derived name needs exactly one such identity. Before, a stored name was accepted in UAR for any subscription but refused in MAR unless `service_type` was `fixed_voice`, and a derived name worked only for `fixed_voice` and not for public identities with URI parameters such as `;user=phone`. Now a SIP client can register with its phone number on a mobile subscription that has its own SIP Digest identity beside the SIM. A private identity of the subscription is never read as a lookup name.
 - Cx provisioning: a stored lookup name survives a generated profile save as long as its target remains; before, every save dropped it. A lookup name that is another subscription's private identity is refused at provisioning. `tools/provision_cx_profile.py` no longer suggests passing a lookup name as `--private-identity`.
 
