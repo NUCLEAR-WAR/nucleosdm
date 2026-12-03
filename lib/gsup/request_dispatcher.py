@@ -1,4 +1,4 @@
-# PyHSS GSUP Request dispatcher
+# NucleoSDM GSUP Request dispatcher
 # Copyright 2025-2026 Lennart Rosam <hello@takuto.de>
 # Copyright 2025-2026 Alexander Couzens <lynxis@fe80.eu>
 # SPDX-License-Identifier: AGPL-3.0-or-later

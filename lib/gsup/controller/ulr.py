@@ -1,4 +1,4 @@
-# PyHSS GSUP Update Location Request Controller
+# NucleoSDM GSUP Update Location Request Controller
 # Copyright 2025-2026 Lennart Rosam <hello@takuto.de>
 # Copyright 2025-2026 Alexander Couzens <lynxis@fe80.eu>
 # Copyright 2026 - eta <eta@eta.st>
@@ -16,7 +16,7 @@ from gsup.controller.abstract_transaction import AbstractTransaction
 from gsup.protocol.gsup_msg import GsupMessageBuilder, GsupMessageUtil, GMMCause
 from gsup.protocol.ipa_peer import IPAPeer
 from logtool import LogTool
-from pyhss_config import get_unknown_subscriber_2g_reject_cause
+from nucleosdm_config import get_unknown_subscriber_2g_reject_cause
 from rat import RAT, SubscriberRATRestriction
 from utils import validate_imsi, InvalidIMSI
 
@@ -133,7 +133,7 @@ class ULRController(GsupController):
 
             rat_type = GsupMessageUtil.get_first_ie_by_name('current_rat_type', request_dict)
 
-            # Check 2G / 3G by default but not 4G. Running 4G over GSUP with PyHSS is rare enough to
+            # Check 2G / 3G by default but not 4G. Running 4G over GSUP with NucleoSDM is rare enough to
             # not warrant checking by default.
             rat_types_to_check = [RAT.GERAN, RAT.UTRAN]
 

@@ -1,6 +1,6 @@
-# PyHSS API Service
+# NucleoSDM API Service
 
-Using the PyHSS API we can provision objects into the HSS.
+Using the NucleoSDM API we can provision objects into the HSS.
 
 **Note:** Complete documentation on using every API Ednpoint on the HSS is included in the generated Swagger documentation on the `/docs/` endpoint, this doc you're reading now is just an a quick-start guide.
 
@@ -17,7 +17,7 @@ General flow to setup subscriber for access to voice services:
 
 
 ### Define Subscriber AuC Object
-The AuC Objects store information about the SIMs deployed in the network, it's up to you how much information you want to store for each SIM, PyHSS supports storing pretty much all of the key data for OTA, eSIM / SMDP, etc, however these fields are optional.
+The AuC Objects store information about the SIMs deployed in the network, it's up to you how much information you want to store for each SIM, NucleoSDM supports storing pretty much all of the key data for OTA, eSIM / SMDP, etc, however these fields are optional.
 
 At a minimum you will need to specify the OPc/Ki & AMF of the card.
 

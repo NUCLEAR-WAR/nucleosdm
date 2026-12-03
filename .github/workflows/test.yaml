@@ -8,6 +8,7 @@ jobs:
     strategy:
       matrix:
         python-version:
+          - "3.12"
           - "3.11"  # Debian 12
           - "3.13"  # Debian 13
           - "3.14"
@@ -39,7 +40,13 @@ jobs:
           mysqlclient \
           psycopg2
 
-    - name: Run PyHSS tests
+    - name: Build and verify Python distributions
+      run: |
+        python -m pip install build
+        python -m build
+        python -m pip install --no-deps dist/*.whl
+        python -c "from nucleosdm.lib.version import __version__; assert __version__"
+    - name: Run NucleoSDM tests
       run: |
         export PYTEST_ADDOPTS="--color=yes"
         pytest -xvv

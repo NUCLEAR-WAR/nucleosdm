@@ -1,4 +1,4 @@
-# PyHSS GSUP transaction base class
+# NucleoSDM GSUP transaction base class
 # Copyright 2025 Lennart Rosam <hello@takuto.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import time

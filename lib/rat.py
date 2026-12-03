@@ -1,4 +1,4 @@
-# PyHSS RAT Technology restriction handling
+# NucleoSDM RAT Technology restriction handling
 # Copyright 2025 Lennart Rosam <hello@takuto.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from enum import StrEnum

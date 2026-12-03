@@ -16,7 +16,7 @@ def redis_failure(operation, interval=10.0):
     last, count = _FAILURES.get(operation, (float('-inf'), 0))
     count += 1
     if now - last >= interval:
-        logging.getLogger('pyhss.redis').warning('Redis %s failed (%d time(s) since the last report)', operation, count, exc_info=True)
+        logging.getLogger('nucleosdm.redis').warning('Redis %s failed (%d time(s) since the last report)', operation, count, exc_info=True)
         _FAILURES[operation] = (now, 0)
     else:
         _FAILURES[operation] = (last, count)
@@ -27,11 +27,11 @@ def redis_auth():
     (or redis.password_file) or PYHSS_REDIS_USERNAME / PYHSS_REDIS_PASSWORD. The queues carry Diameter
     messages, so a Redis reachable by others should require it."""
     import os
-    from pyhss_config import config
+    from nucleosdm_config import config
     settings = config.get('redis', {}) or {}
     auth = {}
-    username = os.getenv('PYHSS_REDIS_USERNAME') or settings.get('username')
-    password = os.getenv('PYHSS_REDIS_PASSWORD') or settings.get('password')
+    username = os.getenv('NUCLEOSDM_REDIS_USERNAME') or os.getenv('PYHSS_REDIS_USERNAME') or settings.get('username')
+    password = os.getenv('NUCLEOSDM_REDIS_PASSWORD') or os.getenv('PYHSS_REDIS_PASSWORD') or settings.get('password')
     if not password and settings.get('password_file'):
         with open(settings['password_file'], encoding='utf-8') as source:
             password = source.read().strip()
@@ -44,7 +44,7 @@ def redis_auth():
 
 class RedisMessaging:
     """
-    PyHSS Redis Message Service
+    NucleoSDM Redis Message Service
     A class for sending and receiving redis messages.
     """
 
@@ -53,7 +53,7 @@ class RedisMessaging:
         if useUnixSocket:
             self.redisClient = Redis(unix_socket_path=unixSocketPath, **auth)
         else:
-            from pyhss_config import config
+            from nucleosdm_config import config
             policy=config.get('redis',{}).get('discovery')
             if policy is None:self.redisClient = Redis(host=host, port=port, **auth)
             else:

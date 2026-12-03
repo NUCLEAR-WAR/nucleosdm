@@ -1,6 +1,6 @@
 # Copyright 2026 PyHSS contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Provisioned Cx identities and registration state in the native PyHSS DB.
+"""Provisioned Cx identities and registration state in the native NucleoSDM DB.
 
 Identity provisioning is separate from registration. No UAR/MAR/SAR handler
 inserts a private/public identity association. Legacy IFCs remain a read-only
@@ -690,7 +690,7 @@ class CxRepository:
         return {'status':'native_deleted','subscriber_id':subscriber_id,
                 'ims_subscriber_ids':ids,'audit_id':audit_id,
                 'scscf_notified':False,'network_registration_may_remain':True,
-                'warning':'Native PyHSS subscriber deleted. External UDR/PCF state is not part of this transaction.'}
+                'warning':'Native NucleoSDM subscriber deleted. External UDR/PCF state is not part of this transaction.'}
 
     def credential(self,profile,c):
         subscriber=c.execute(select(self.sub).where(self.sub.c.imsi==profile['record']['imsi'])).mappings().first()

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select,update
 from cx_repository import CxRepository
 from cx_provisioning import CxProvisioning,ProvisioningConflict
-from pyhss_config import config
+from nucleosdm_config import config
 from test_cx_registration import lab,REALM,SERVER,digits,request,result,mar,sar,snapshot
 from test_cx_api_provisioning import bundle,api_client
 from test_cx_admin_provisioning import ui_client

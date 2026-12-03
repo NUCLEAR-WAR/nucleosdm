@@ -17,7 +17,7 @@ from database import (
     TFT,
 )
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 def test_database(create_test_db):

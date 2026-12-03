@@ -1,15 +1,15 @@
 # Optional service for writing to log files. Consider reading logs through
 # journalctl instead.
 [Unit]
-Description=PyHSS Log Service
-PartOf=pyhss.service
+Description=NucleoSDM Log Service
+PartOf=nucleosdm.service
 
 [Service]
 Environment="PYTHONUNBUFFERED=1"
 User=root
-WorkingDirectory=/etc/pyhss/services/
+WorkingDirectory=/etc/nucleosdm/services/
 ExecStart=python3 logService.py
 Restart=always
 
 [Install]
-WantedBy=pyhss.service
+WantedBy=nucleosdm.service

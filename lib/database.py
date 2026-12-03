@@ -31,7 +31,7 @@ from messaging import RedisMessaging
 import json
 import socket
 import traceback
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 def database_connection_settings(db_cfg):
@@ -2147,7 +2147,7 @@ class Database:
 
             if propagate == True:
                 if 'HSS' in config['geored'].get('sync_actions', []) and config['geored'].get('enabled', False) == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate Subscriber Location changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate Subscriber Location changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored({"imsi": str(imsi), "last_seen_eci": last_seen_eci, "last_seen_enodeb_id": last_seen_enodeb_id,
                                         "last_seen_cell_id": last_seen_cell_id, "last_seen_tac": last_seen_tac, "last_seen_mcc": last_seen_mcc,
                                         "last_seen_mnc": last_seen_mnc, "last_location_update_timestamp": last_location_update_timestamp})
@@ -2235,7 +2235,7 @@ class Database:
             #Sync state change with geored
             if propagate == True:
                 if 'HSS' in config['geored'].get('sync_actions', []) and config['geored'].get('enabled', False) == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate MME changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate MME changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored({
                         "imsi": str(imsi), 
                         "serving_mme": result.serving_mme, 
@@ -2296,7 +2296,7 @@ class Database:
             #Sync state change with geored
             if propagate == True:
                 if 'IMS' in config['geored']['sync_actions'] and self.georedEnabled == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate IMS changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate IMS changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored({"imsi": str(imsi), "pcscf": result.pcscf, "pcscf_realm": result.pcscf_realm, "pcscf_timestamp": pcscf_timestamp_string, "pcscf_peer": result.pcscf_peer, "pcscf_active_session": pcscf_active_session})
                 else:
                     self.logTool.log(service='Database', level='debug', message="Config does not allow sync of IMS events", redisClient=self.redisMessaging)
@@ -2356,7 +2356,7 @@ class Database:
             #Sync state change with geored
             if propagate == True:
                 if 'IMS' in config['geored']['sync_actions'] and self.georedEnabled == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate IMS changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate IMS changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored({"imsi": str(imsi), "scscf": result.scscf, "scscf_realm": result.scscf_realm, "scscf_timestamp": scscf_timestamp_string, "scscf_peer": result.scscf_peer})
                 else:
                     self.logTool.log(service='Database', level='debug', message="Config does not allow sync of IMS events", redisClient=self.redisMessaging)
@@ -2509,7 +2509,7 @@ class Database:
         if propagate == True:
             try:
                 if 'PCRF' in config['geored']['sync_actions'] and self.georedEnabled == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate PCRF changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate PCRF changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored({"imsi": str(imsi),
                                     'serving_apn' : apn,
                                     'pcrf_session_id': pcrf_session_id,
@@ -2522,7 +2522,7 @@ class Database:
                 else:
                     self.logTool.log(service='Database', level='debug', message="Config does not allow sync of PCRF events", redisClient=self.redisMessaging)
             except Exception as E:
-                self.logTool.log(service='Database', level='debug', message="Nothing synced to Geographic PyHSS instances for event PCRF", redisClient=self.redisMessaging)
+                self.logTool.log(service='Database', level='debug', message="Nothing synced to Geographic NucleoSDM instances for event PCRF", redisClient=self.redisMessaging)
 
             return
 
@@ -2989,7 +2989,7 @@ class Database:
         if propagate == True:
             try:
                 if 'EIR' in config['geored']['sync_actions'] and self.georedEnabled == True:
-                    self.logTool.log(service='Database', level='debug', message="Propagate EIR changes to Geographic PyHSS instances", redisClient=self.redisMessaging)
+                    self.logTool.log(service='Database', level='debug', message="Propagate EIR changes to Geographic NucleoSDM instances", redisClient=self.redisMessaging)
                     self.handleGeored(
                         {"imsi": str(imsi), 
                         "imei": str(imei), 
@@ -2998,7 +2998,7 @@ class Database:
                 else:
                     self.logTool.log(service='Database', level='debug', message="Config does not allow sync of EIR events", redisClient=self.redisMessaging)
             except Exception as E:
-                self.logTool.log(service='Database', level='debug', message="Nothing synced to Geographic PyHSS instances for EIR event", redisClient=self.redisMessaging)
+                self.logTool.log(service='Database', level='debug', message="Nothing synced to Geographic NucleoSDM instances for EIR event", redisClient=self.redisMessaging)
                 self.logTool.log(service='Database', level='debug', message=E, redisClient=self.redisMessaging)
 
         return

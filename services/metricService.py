@@ -17,7 +17,7 @@ sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../lib"))
 from messaging import RedisMessaging
 from banners import Banners
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 class MetricService:

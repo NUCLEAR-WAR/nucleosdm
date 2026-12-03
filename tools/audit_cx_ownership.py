@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'lib'))
 from sqlalchemy import create_engine,text
-from pyhss_config import config
+from nucleosdm_config import config
 from database import database_connection_settings
 
 def main():

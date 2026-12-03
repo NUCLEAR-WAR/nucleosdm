@@ -1,0 +1,12 @@
+include LICENSE NOTICE AUTHORS.md README.md requirements.txt
+include default_ifc.xml default_sh_user_data.xml
+include config.yaml pyproject.toml requirements-test.txt CHANGELOG.md
+recursive-include lib *.asn1
+recursive-include docs *.md *.png *.gif
+recursive-include tools *.json
+recursive-include systemd *.service
+recursive-include docker *
+recursive-include debian *
+recursive-include tests *.py *.sql *.yaml *.conf *.xsd *.sh
+prune debian/deps
+global-exclude *.pyc

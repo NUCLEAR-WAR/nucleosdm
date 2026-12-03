@@ -1,10 +1,10 @@
 # Copyright 2025 sysmocom - s.f.m.c. GmbH <info@sysmocom.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-import traceback
 import datetime
 import decimal
 import sys
 import time
+import traceback
 
 import sqlalchemy
 from sqlalchemy.engine import Engine
@@ -19,8 +19,13 @@ def _category(column_type):
         python_type = column_type.python_type
     except NotImplementedError:
         return None
-    for category, types in (("integer", (int,)), ("real", (float, decimal.Decimal)), ("text", (str,)),
-                            ("bytes", (bytes,)), ("time", (datetime.datetime, datetime.date))):
+    for category, types in (
+        ("integer", (int,)),
+        ("real", (float, decimal.Decimal)),
+        ("text", (str,)),
+        ("bytes", (bytes,)),
+        ("time", (datetime.datetime, datetime.date)),
+    ):
         if issubclass(python_type, types):
             return category
     return None
@@ -84,9 +89,12 @@ class DatabaseSchema:
                 result = conn.execute(sqlalchemy.text(sql)).fetchone()
                 if result:
                     ret = result[0]
-        except Exception:  # noqa: S110 - ignoring is fine; callers log on failure
-            self.logTool.log(service='Database', level="warning", message=f"[lib/databaseSchema.py] [get_version] Unexpected error, handled: {traceback.format_exc()}")
-            pass
+        except Exception:
+            self.logTool.log(
+                service="Database",
+                level="warning",
+                message=f"[lib/databaseSchema.py] [get_version] Unexpected error, handled: {traceback.format_exc()}",
+            )
         return ret
 
     def execute(self, sql):
@@ -102,7 +110,7 @@ class DatabaseSchema:
         )
         self.execute(f"""
             INSERT INTO database_schema_version (upgrade_id, comment)
-            VALUES ({int(new_version)}, 'automatic upgrade from PyHSS')
+            VALUES ({int(new_version)}, 'automatic upgrade from NucleoSDM')
         """)
 
     def is_ready(self):
@@ -125,7 +133,7 @@ class DatabaseSchema:
         self.logTool.log(
             service="Database",
             level="error",
-            message="Database did not get ready. Is pyhss_hss (hssService) running?",
+            message="Database did not get ready. Is nucleosdm_hss (hssService) running?",
         )
         sys.exit(10)
 
@@ -250,20 +258,47 @@ class DatabaseSchema:
     # Tables of pyhss_udr and pyhss_pcf, moved from 5g.db and pcf.db into the
     # HSS database (schema v2).
     V2_TABLES = (
-        "udr_schema_version", "udr_5g_slice", "udr_5g_slice_apn", "udr_5g_amf_registration",
-        "udr_5g_smf_registration", "udr_auth_event_dedup", "udr_data_subscriptions",
-        "udr_notify_outbox", "udr_resource_subscriptions", "udr_resource_outbox",
-        "udr_json_resources", "udr_resource_journal", "udr_resource_versions",
-        "udr_journal_clock", "sm_policy_association", "qos_profile", "pcc_rule",
-        "dnn_pcc_rule", "app_session", "pcf_meta", "callback_outbox",
-        "spending_subscription", "policy_association", "policy_audit", "request_dedup",
+        "udr_schema_version",
+        "udr_5g_slice",
+        "udr_5g_slice_apn",
+        "udr_5g_amf_registration",
+        "udr_5g_smf_registration",
+        "udr_auth_event_dedup",
+        "udr_data_subscriptions",
+        "udr_notify_outbox",
+        "udr_resource_subscriptions",
+        "udr_resource_outbox",
+        "udr_json_resources",
+        "udr_resource_journal",
+        "udr_resource_versions",
+        "udr_journal_clock",
+        "sm_policy_association",
+        "qos_profile",
+        "pcc_rule",
+        "dnn_pcc_rule",
+        "app_session",
+        "pcf_meta",
+        "callback_outbox",
+        "spending_subscription",
+        "policy_association",
+        "policy_audit",
+        "request_dedup",
     )
     # Unused models that version 1 code could have created on a new database
     # (commit e20924c). Eight share a name with a v2 table but not its columns.
     LEGACY_V1_TABLES = (
-        "fiveg_slice", "fiveg_slice_apn", "fiveg_amf_registration", "fiveg_smf_registration",
-        "app_session", "dnn_pcc_rule", "pcc_rule", "qos_profile", "sm_policy_association",
-        "pcf_meta", "callback_outbox", "spending_subscription",
+        "fiveg_slice",
+        "fiveg_slice_apn",
+        "fiveg_amf_registration",
+        "fiveg_smf_registration",
+        "app_session",
+        "dnn_pcc_rule",
+        "pcc_rule",
+        "qos_profile",
+        "sm_policy_association",
+        "pcf_meta",
+        "callback_outbox",
+        "spending_subscription",
     )
 
     def tables_to_replace(self, names):
@@ -273,8 +308,11 @@ class DatabaseSchema:
         them holds data."""
         inspector = sqlalchemy.inspect(self.engine)
         present = set(inspector.get_table_names())
-        replace = {name for name in names if name in present
-                   and not table_matches_model(inspector, self.base.metadata.tables.get(name), name)}
+        replace = {
+            name
+            for name in names
+            if name in present and not table_matches_model(inspector, self.base.metadata.tables.get(name), name)
+        }
         grown = True
         while grown:
             grown = False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# PyHSS GSUP Service
+# NucleoSDM GSUP Service
 # Copyright 2025 Lennart Rosam <hello@takuto.de>
 # Copyright 2025 Alexander Couzens <lynxis@fe80.eu>
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -11,7 +11,7 @@ sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../lib"))
 
 from gsup.server import GsupServer
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 from messaging import RedisMessaging
 
 

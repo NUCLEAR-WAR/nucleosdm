@@ -29,9 +29,9 @@ from logtool import LogTool
 from diameter import Diameter
 from messaging import RedisMessaging
 from baseModels import SubscriberInfo
-from version import pyhss_version
+from version import __version__
 import database
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 siteName = config.get("hss", {}).get("site_name", "")
@@ -42,7 +42,7 @@ mnc = config.get('hss', {}).get('MNC', '999')
 mcc = config.get('hss', {}).get('MCC', '999')
 originRealm = config.get('hss', {}).get('OriginRealm', f'mnc{mnc}.mcc{mcc}.3gppnetwork.org')
 originHost = config.get('hss', {}).get('OriginHost', f'hss01')
-productName = config.get('hss', {}).get('ProductName', f'PyHSS')
+productName = config.get('hss', {}).get('ProductName', f'NucleoSDM')
 
 redisHost = config.get("redis", {}).get("host", "127.0.0.1")
 redisPort = int(config.get("redis", {}).get("port", 6379))
@@ -62,7 +62,7 @@ diameterClient = Diameter(
                     originRealm=originRealm, 
                     mnc=mnc,
                     mcc=mcc,
-                    productName='PyHSS-client-API'
+                    productName='NucleoSDM-client-API'
                 )
 
 databaseClient = database.Database(logTool=logTool, redisMessaging=redisMessaging)
@@ -75,8 +75,16 @@ if lockProvisioning and str(config.get('hss', {}).get('provisioning_key', '') or
     # Locked with no usable key: every protected request is refused (401).
     logTool.log(service='API', level='error', message='[API] hss.lock_provisioning is on but hss.provisioning_key is empty or the example value; all protected requests are refused until a key is set', redisClient=redisMessaging)
 
+sourceUrl = os.environ.get('NUCLEOSDM_SOURCE_URL', 'https://github.com/NUCLEAR-WAR/nucleosdm')
+
+
+@apiService.route("/source")
+def nucleosdm_source():
+    return redirect(sourceUrl)
+
+
 @apiService.route("/")
-def PyHSS_API_redirect_to_docs():
+def NucleoSDM_API_redirect_to_docs():
     return redirect("/docs/")
 
 APN = database.APN
@@ -99,27 +107,27 @@ EMERGENCY_SUBSCRIBER = database.EMERGENCY_SUBSCRIBER
 apiService.wsgi_app = ProxyFix(apiService.wsgi_app)
 api = Api(
     apiService,
-    version=pyhss_version,
-    title=f"{siteName + ' - ' if siteName else ''}{originHostname} - PyHSS OAM API",
-    description="Restful API for working with PyHSS",
+    version=__version__,
+    title=f"{siteName + ' - ' if siteName else ''}{originHostname} - NucleoSDM OAM API",
+    description=f"REST API for NucleoSDM. Originally based on PyHSS. AGPL-3.0-or-later. [Corresponding source]({sourceUrl}).",
     doc="/docs/",
 )
 
-ns_apn = api.namespace('apn', description='PyHSS APN Functions')
-ns_auc = api.namespace('auc', description='PyHSS AUC Functions')
-ns_subscriber = api.namespace('subscriber', description='PyHSS SUBSCRIBER Functions')
-ns_ims_subscriber = api.namespace('ims_subscriber', description='PyHSS IMS SUBSCRIBER Functions')
-ns_tft = api.namespace('tft', description='PyHSS TFT Functions')
-ns_charging_rule = api.namespace('charging_rule', description='PyHSS Charging Rule Functions')
-ns_eir = api.namespace('eir', description='PyHSS PyHSS Equipment Identity Register')
-ns_imsi_imei = api.namespace('imsi_imei', description='PyHSS IMSI / IMEI Mapping')
-ns_subscriber_attributes = api.namespace('subscriber_attributes', description='PyHSS Subscriber Attributes')
-ns_operation_log = api.namespace('operation_logs', description='PyHSS Operation Logs')
-ns_oam = api.namespace('oam', description='PyHSS OAM Functions')
-ns_pcrf = api.namespace('pcrf', description='PyHSS PCRF Dynamic Functions')
-ns_geored = api.namespace('geored', description='PyHSS GeoRedundancy Functions')
-ns_push = api.namespace('push', description='PyHSS Push Async Diameter Command')
-ns_roaming = api.namespace('roaming', description='PyHSS Roaming Functions')
+ns_apn = api.namespace('apn', description='NucleoSDM APN Functions')
+ns_auc = api.namespace('auc', description='NucleoSDM AUC Functions')
+ns_subscriber = api.namespace('subscriber', description='NucleoSDM SUBSCRIBER Functions')
+ns_ims_subscriber = api.namespace('ims_subscriber', description='NucleoSDM IMS SUBSCRIBER Functions')
+ns_tft = api.namespace('tft', description='NucleoSDM TFT Functions')
+ns_charging_rule = api.namespace('charging_rule', description='NucleoSDM Charging Rule Functions')
+ns_eir = api.namespace('eir', description='NucleoSDM NucleoSDM Equipment Identity Register')
+ns_imsi_imei = api.namespace('imsi_imei', description='NucleoSDM IMSI / IMEI Mapping')
+ns_subscriber_attributes = api.namespace('subscriber_attributes', description='NucleoSDM Subscriber Attributes')
+ns_operation_log = api.namespace('operation_logs', description='NucleoSDM Operation Logs')
+ns_oam = api.namespace('oam', description='NucleoSDM OAM Functions')
+ns_pcrf = api.namespace('pcrf', description='NucleoSDM PCRF Dynamic Functions')
+ns_geored = api.namespace('geored', description='NucleoSDM GeoRedundancy Functions')
+ns_push = api.namespace('push', description='NucleoSDM Push Async Diameter Command')
+ns_roaming = api.namespace('roaming', description='NucleoSDM Roaming Functions')
 
 parser = reqparse.RequestParser()
 parser.add_argument('APN JSON', type=str, help='APN Body')
@@ -308,7 +316,7 @@ def auth_before_request():
         request.path.startswith("/docs")
         or request.path.startswith("/swagger")
         or request.path.startswith("/metrics")
-        or request.path == "/"
+        or request.path in ("/", "/source")
     ):
         return None
     if request.method == "OPTIONS":
@@ -388,7 +396,7 @@ def apply_caching(response):
     return response
 
 @ns_apn.route('/<string:apn_id>')
-class PyHSS_APN_Get(Resource):
+class NucleoSDM_APN_Get(Resource):
     def get(self, apn_id):
         '''Get all APN data for specified APN ID'''
         try:
@@ -425,7 +433,7 @@ class PyHSS_APN_Get(Resource):
             return handle_exception(E)   
 
 @ns_apn.route('/')
-class PyHSS_APN(Resource):
+class NucleoSDM_APN(Resource):
     @ns_apn.doc('Create APN Object')
     @ns_apn.expect(APN_model)
     def put(self):
@@ -442,7 +450,7 @@ class PyHSS_APN(Resource):
             return handle_exception(E)
 
 @ns_apn.route('/list')
-class PyHSS_OAM_All_APNs(Resource):
+class NucleoSDM_OAM_All_APNs(Resource):
     @ns_apn.expect(paginatorParser)
     def get(self):
         '''Get all APNs'''
@@ -455,7 +463,7 @@ class PyHSS_OAM_All_APNs(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/<string:auc_id>')
-class PyHSS_AUC_Get(Resource):
+class NucleoSDM_AUC_Get(Resource):
     def get(self, auc_id):
         '''Get all AuC data for specified AuC ID'''
         try:
@@ -497,7 +505,7 @@ class PyHSS_AUC_Get(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/iccid/<string:iccid>')
-class PyHSS_AUC_Get_ICCID(Resource):
+class NucleoSDM_AUC_Get_ICCID(Resource):
     def get(self, iccid):
         '''Get all AuC data for specified ICCID'''
         try:
@@ -510,7 +518,7 @@ class PyHSS_AUC_Get_ICCID(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/imsi/<string:imsi>')
-class PyHSS_AUC_Get_IMSI(Resource):
+class NucleoSDM_AUC_Get_IMSI(Resource):
     def get(self, imsi):
         '''Get all AuC data for specified IMSI'''
         try:
@@ -523,7 +531,7 @@ class PyHSS_AUC_Get_IMSI(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/')
-class PyHSS_AUC(Resource):
+class NucleoSDM_AUC(Resource):
     @ns_auc.doc('Create AUC Object')
     @ns_auc.expect(AUC_model)
     def put(self):
@@ -539,7 +547,7 @@ class PyHSS_AUC(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/list')
-class PyHSS_AUC_All(Resource):
+class NucleoSDM_AUC_All(Resource):
     @ns_auc.expect(paginatorParser)
     def get(self):
         '''Get all AuC Data (except keys)'''
@@ -558,7 +566,7 @@ class PyHSS_AUC_All(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/eap_aka/plmn/<string:plmn>/imsi/<string:imsi>')
-class PyHSS_AUC_Get_EAP_AKA_Vectors(Resource):
+class NucleoSDM_AUC_Get_EAP_AKA_Vectors(Resource):
     def get(self, imsi, plmn):
         '''Get EAP-AKA vectors for specified IMSI and PLMN'''
         try:
@@ -572,7 +580,7 @@ class PyHSS_AUC_Get_EAP_AKA_Vectors(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/aka/vector_count/<string:vector_count>/imsi/<string:imsi>')
-class PyHSS_AUC_Get_AKA_Vectors(Resource):
+class NucleoSDM_AUC_Get_AKA_Vectors(Resource):
     def get(self, imsi, vector_count):
         '''Get AKA vectors for specified IMSI and PLMN'''
         try:
@@ -586,7 +594,7 @@ class PyHSS_AUC_Get_AKA_Vectors(Resource):
             return handle_exception(E)
 
 @ns_auc.route('/aka/resync/imsi/<string:imsi>/auts/<string:auts>/rand/<string:rand>')
-class PyHSS_AUC_Get_AKA_Vectors_Resync(Resource):
+class NucleoSDM_AUC_Get_AKA_Vectors_Resync(Resource):
     def get(self, imsi, auts, rand):
         '''do SQN resync'''
         try:
@@ -600,7 +608,7 @@ class PyHSS_AUC_Get_AKA_Vectors_Resync(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/<string:subscriber_id>')
-class PyHSS_SUBSCRIBER_Get(Resource):
+class NucleoSDM_SUBSCRIBER_Get(Resource):
     def get(self, subscriber_id):
         '''Get all SUBSCRIBER data for specified subscriber_id'''
         try:
@@ -664,7 +672,7 @@ class PyHSS_SUBSCRIBER_Get(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/')
-class PyHSS_SUBSCRIBER(Resource):
+class NucleoSDM_SUBSCRIBER(Resource):
     @ns_subscriber.doc('Create SUBSCRIBER Object')
     @ns_subscriber.expect(SUBSCRIBER_model)
     def put(self):
@@ -683,7 +691,7 @@ class PyHSS_SUBSCRIBER(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/imsi/<string:imsi>')
-class PyHSS_SUBSCRIBER_IMSI(Resource):
+class NucleoSDM_SUBSCRIBER_IMSI(Resource):
     def get(self, imsi):
         '''Get data for IMSI'''
         try:
@@ -694,7 +702,7 @@ class PyHSS_SUBSCRIBER_IMSI(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/msisdn/<string:msisdn>')
-class PyHSS_SUBSCRIBER_MSISDN(Resource):
+class NucleoSDM_SUBSCRIBER_MSISDN(Resource):
     def get(self, msisdn):
         '''Get data for MSISDN'''
         try:
@@ -705,7 +713,7 @@ class PyHSS_SUBSCRIBER_MSISDN(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/list')
-class PyHSS_SUBSCRIBER_All(Resource):
+class NucleoSDM_SUBSCRIBER_All(Resource):
     @ns_subscriber.expect(paginatorParser)
     def get(self):
         '''Get all Subscribers'''
@@ -718,7 +726,7 @@ class PyHSS_SUBSCRIBER_All(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/routing/')
-class PyHSS_SUBSCRIBER_ROUTING_Create(Resource):
+class NucleoSDM_SUBSCRIBER_ROUTING_Create(Resource):
     @ns_ims_subscriber.doc('Create Subscriber Routing Object')
     @ns_ims_subscriber.expect(SUBSCRIBER_ROUTING_model)
     def put(self):
@@ -735,7 +743,7 @@ class PyHSS_SUBSCRIBER_ROUTING_Create(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/routing/<string:subscriber_id>/<string:apn_id>')
-class PyHSS_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
+class NucleoSDM_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
     def get(self, subscriber_id, apn_id):
         '''Get Subscriber Routing for specified subscriber_id & apn_id'''
         try:
@@ -758,7 +766,7 @@ class PyHSS_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
             return handle_exception(E)
 
 @ns_subscriber.route('/routing/<string:subscriber_routing_id>')
-class PyHSS_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
+class NucleoSDM_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
     @ns_subscriber.doc('Update SUBSCRIBER_ROUTING Object')
     @ns_subscriber.expect(SUBSCRIBER_ROUTING_model)
     def patch(self, subscriber_routing_id):
@@ -775,7 +783,7 @@ class PyHSS_SUBSCRIBER_SUBSCRIBER_ROUTING(Resource):
             return handle_exception(E)
 
 @ns_ims_subscriber.route('/<string:ims_subscriber_id>')
-class PyHSS_IMS_SUBSCRIBER_Get(Resource):
+class NucleoSDM_IMS_SUBSCRIBER_Get(Resource):
     def get(self, ims_subscriber_id):
         '''Get all SUBSCRIBER data for specified ims_subscriber_id'''
         try:
@@ -815,7 +823,7 @@ class PyHSS_IMS_SUBSCRIBER_Get(Resource):
             return handle_exception(E)
 
 @ns_ims_subscriber.route('/')
-class PyHSS_IMS_SUBSCRIBER(Resource):
+class NucleoSDM_IMS_SUBSCRIBER(Resource):
     @ns_ims_subscriber.doc('Create IMS SUBSCRIBER Object')
     @ns_ims_subscriber.expect(IMS_SUBSCRIBER_model)
     def put(self):
@@ -832,7 +840,7 @@ class PyHSS_IMS_SUBSCRIBER(Resource):
             return handle_exception(E)
 
 @ns_ims_subscriber.route('/ims_subscriber_msisdn/<string:msisdn>')
-class PyHSS_IMS_SUBSCRIBER_MSISDN(Resource):
+class NucleoSDM_IMS_SUBSCRIBER_MSISDN(Resource):
     def get(self, msisdn):
         '''Get IMS data for MSISDN'''
         try:
@@ -844,7 +852,7 @@ class PyHSS_IMS_SUBSCRIBER_MSISDN(Resource):
             return handle_exception(E), 400
 
 @ns_ims_subscriber.route('/ims_subscriber_imsi/<string:imsi>')
-class PyHSS_IMS_SUBSCRIBER_IMSI(Resource):
+class NucleoSDM_IMS_SUBSCRIBER_IMSI(Resource):
     def get(self, imsi):
         '''Get IMS data for imsi'''
         try:
@@ -856,7 +864,7 @@ class PyHSS_IMS_SUBSCRIBER_IMSI(Resource):
             return handle_exception(E), 400
 
 @ns_ims_subscriber.route('/list')
-class PyHSS_IMS_Subscriber_All(Resource):
+class NucleoSDM_IMS_Subscriber_All(Resource):
     @ns_ims_subscriber.expect(paginatorParser)
     def get(self):
         '''Get all IMS Subscribers'''
@@ -869,7 +877,7 @@ class PyHSS_IMS_Subscriber_All(Resource):
             return handle_exception(E), 400
 
 @ns_roaming.route('/rule/')
-class PyHSS_ROAMING_RULE(Resource):
+class NucleoSDM_ROAMING_RULE(Resource):
     @ns_roaming.doc('Create Roaming Rule')
     @ns_roaming.expect(ROAMING_RULE_model)
     def put(self):
@@ -886,7 +894,7 @@ class PyHSS_ROAMING_RULE(Resource):
             return handle_exception(E)
 
 @ns_roaming.route('/rule/list')
-class PyHSS_ROAMING_RULE_All(Resource):
+class NucleoSDM_ROAMING_RULE_All(Resource):
     @ns_tft.expect(paginatorParser)
     def get(self):
         '''Get all roaming rules'''
@@ -899,7 +907,7 @@ class PyHSS_ROAMING_RULE_All(Resource):
             return handle_exception(E)
 
 @ns_roaming.route('/rule/<string:roaming_rule_id>')
-class PyHSS_ROAMING_RULE_Get(Resource):
+class NucleoSDM_ROAMING_RULE_Get(Resource):
     def get(self, roaming_rule_id):
         '''Get all data for specified roaming_rule_id'''
         try:
@@ -936,7 +944,7 @@ class PyHSS_ROAMING_RULE_Get(Resource):
             return handle_exception(E)
         
 @ns_roaming.route('/network/')
-class PyHSS_ROAMING_NETWORK(Resource):
+class NucleoSDM_ROAMING_NETWORK(Resource):
     @ns_roaming.doc('Create Roaming Network')
     @ns_roaming.expect(ROAMING_NETWORK_model)
     def put(self):
@@ -953,7 +961,7 @@ class PyHSS_ROAMING_NETWORK(Resource):
             return handle_exception(E)
 
 @ns_roaming.route('/network/list')
-class PyHSS_ROAMING_NETWORK_All(Resource):
+class NucleoSDM_ROAMING_NETWORK_All(Resource):
     @ns_tft.expect(paginatorParser)
     def get(self):
         '''Get all roaming networks'''
@@ -966,7 +974,7 @@ class PyHSS_ROAMING_NETWORK_All(Resource):
             return handle_exception(E)
 
 @ns_roaming.route('/network/<string:roaming_network_id>')
-class PyHSS_ROAMING_NETWORK_Get(Resource):
+class NucleoSDM_ROAMING_NETWORK_Get(Resource):
     def get(self, roaming_network_id):
         '''Get all data for specified roaming_network_id'''
         try:
@@ -1003,7 +1011,7 @@ class PyHSS_ROAMING_NETWORK_Get(Resource):
             return handle_exception(E)
 
 @ns_tft.route('/<string:tft_id>')
-class PyHSS_TFT_Get(Resource):
+class NucleoSDM_TFT_Get(Resource):
     def get(self, tft_id):
         '''Get all TFT data for specified tft_id'''
         try:
@@ -1040,7 +1048,7 @@ class PyHSS_TFT_Get(Resource):
             return handle_exception(E)
 
 @ns_tft.route('/')
-class PyHSS_TFT(Resource):
+class NucleoSDM_TFT(Resource):
     @ns_tft.doc('Create TFT Object')
     @ns_tft.expect(TFT_model)
     def put(self):
@@ -1057,7 +1065,7 @@ class PyHSS_TFT(Resource):
             return handle_exception(E)
 
 @ns_tft.route('/list')
-class PyHSS_TFT_All(Resource):
+class NucleoSDM_TFT_All(Resource):
     @ns_tft.expect(paginatorParser)
     def get(self):
         '''Get all TFTs'''
@@ -1070,7 +1078,7 @@ class PyHSS_TFT_All(Resource):
             return handle_exception(E)
         
 @ns_charging_rule.route('/<string:charging_rule_id>')
-class PyHSS_Charging_Rule_Get(Resource):
+class NucleoSDM_Charging_Rule_Get(Resource):
     def get(self, charging_rule_id):
         '''Get all Charging Rule data for specified charging_rule_id'''
         try:
@@ -1107,7 +1115,7 @@ class PyHSS_Charging_Rule_Get(Resource):
             return handle_exception(E)
 
 @ns_charging_rule.route('/')
-class PyHSS_Charging_Rule(Resource):
+class NucleoSDM_Charging_Rule(Resource):
     @ns_charging_rule.doc('Create ChargingRule Object')
     @ns_charging_rule.expect(CHARGING_RULE_model)
     def put(self):
@@ -1124,7 +1132,7 @@ class PyHSS_Charging_Rule(Resource):
             return handle_exception(E)
 
 @ns_charging_rule.route('/list')
-class PyHSS_Charging_Rule_All(Resource):
+class NucleoSDM_Charging_Rule_All(Resource):
     @ns_charging_rule.expect(paginatorParser)
     def get(self):
         '''Get all Charging Rules'''
@@ -1137,7 +1145,7 @@ class PyHSS_Charging_Rule_All(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/<string:eir_id>')
-class PyHSS_EIR_Get(Resource):
+class NucleoSDM_EIR_Get(Resource):
     def get(self, eir_id):
         '''Get all EIR data for specified eir_id'''
         try:
@@ -1174,7 +1182,7 @@ class PyHSS_EIR_Get(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/')
-class PyHSS_EIR(Resource):
+class NucleoSDM_EIR(Resource):
     @ns_eir.doc('Create EIR Object')
     @ns_eir.expect(EIR_model)
     def put(self):
@@ -1191,7 +1199,7 @@ class PyHSS_EIR(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/eir_history/<string:attribute>')
-class PyHSS_EIR_HISTORY(Resource):
+class NucleoSDM_EIR_HISTORY(Resource):
     def get(self, attribute):
         '''Get history for IMSI or IMEI'''
         try:
@@ -1218,7 +1226,7 @@ class PyHSS_EIR_HISTORY(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/eir_history/list')
-class PyHSS_EIR_All_History(Resource):
+class NucleoSDM_EIR_All_History(Resource):
     @ns_eir.expect(paginatorParser)
     def get(self):
         '''Get EIR history for all subscribers'''
@@ -1234,7 +1242,7 @@ class PyHSS_EIR_All_History(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/list')
-class PyHSS_EIR_All(Resource):
+class NucleoSDM_EIR_All(Resource):
     @ns_eir.expect(paginatorParser)
     def get(self):
         '''Get all EIR Rules'''
@@ -1247,7 +1255,7 @@ class PyHSS_EIR_All(Resource):
             return handle_exception(E)
 
 @ns_eir.route('/lookup_imei/<string:imei>')
-class PyHSS_EIR_TAC(Resource):
+class NucleoSDM_EIR_TAC(Resource):
     def get(self, imei):
         '''Get Device Info from IMEI'''
         try:
@@ -1258,7 +1266,7 @@ class PyHSS_EIR_TAC(Resource):
             return handle_exception(E)
 
 @ns_subscriber_attributes.route('/list')
-class PyHSS_Subscriber_Attributes_All(Resource):
+class NucleoSDM_Subscriber_Attributes_All(Resource):
     @ns_subscriber_attributes.expect(paginatorParser)
     def get(self):
         '''Get all Subscriber Attributes'''
@@ -1271,7 +1279,7 @@ class PyHSS_Subscriber_Attributes_All(Resource):
             return handle_exception(E)
 
 @ns_subscriber_attributes.route('/<string:subscriber_id>')
-class PyHSS_Attributes_Get(Resource):
+class NucleoSDM_Attributes_Get(Resource):
     def get(self, subscriber_id):
         '''Get all attributes / values for specified Subscriber ID'''
         try:
@@ -1282,7 +1290,7 @@ class PyHSS_Attributes_Get(Resource):
             return handle_exception(E)
 
 @ns_subscriber_attributes.route('/<string:subscriber_attributes_id>')
-class PyHSS_Attributes_Get(Resource):
+class NucleoSDM_Attributes_Get(Resource):
     def delete(self, subscriber_attributes_id):
         '''Delete specified attribute ID'''
         try:
@@ -1310,7 +1318,7 @@ class PyHSS_Attributes_Get(Resource):
             return handle_exception(E)
 
 @ns_subscriber_attributes.route('/')
-class PyHSS_Attributes(Resource):
+class NucleoSDM_Attributes(Resource):
     @ns_subscriber_attributes.doc('Create Attribute Object')
     @ns_subscriber_attributes.expect(SUBSCRIBER_ATTRIBUTES_model)
     def put(self):
@@ -1327,7 +1335,7 @@ class PyHSS_Attributes(Resource):
             return handle_exception(E)
 
 @ns_operation_log.route('/list')
-class PyHSS_Operation_Log_List(Resource):
+class NucleoSDM_Operation_Log_List(Resource):
     @ns_operation_log.expect(paginatorParser)
     def get(self):
         '''Get all Operation Logs'''
@@ -1340,7 +1348,7 @@ class PyHSS_Operation_Log_List(Resource):
             return handle_exception(E)
 
 @ns_operation_log.route('/last')
-class PyHSS_Operation_Log_Last(Resource):
+class NucleoSDM_Operation_Log_Last(Resource):
     def get(self):
         '''Get the most recent Operation Log'''
         try:
@@ -1351,7 +1359,7 @@ class PyHSS_Operation_Log_Last(Resource):
             return handle_exception(E)
 
 @ns_operation_log.route('/list/table/<string:table_name>')
-class PyHSS_Operation_Log_List_Table(Resource):
+class NucleoSDM_Operation_Log_List_Table(Resource):
     @ns_operation_log.expect(paginatorParser)
     def get(self, table_name):
         '''Get all Operation Logs for a given table'''
@@ -1364,7 +1372,7 @@ class PyHSS_Operation_Log_List_Table(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/diameter_peers')
-class PyHSS_OAM_Peers(Resource):
+class NucleoSDM_OAM_Peers(Resource):
     def get(self):
         '''Get active Diameter Peers'''
         try:
@@ -1376,7 +1384,7 @@ class PyHSS_OAM_Peers(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/deregister/<string:imsi>')
-class PyHSS_OAM_Deregister(Resource):
+class NucleoSDM_OAM_Deregister(Resource):
     def get(self, imsi):
         '''Deregisters a given IMSI from the entire network.'''
         try:
@@ -1509,7 +1517,7 @@ class PyHSS_OAM_Deregister(Resource):
             return handle_exception(E)
 
 @ns_oam.route("/ping")
-class PyHSS_OAM_Ping(Resource):
+class NucleoSDM_OAM_Ping(Resource):
     def get(self):
         """Ping the API to check if it's alive"""
         try:
@@ -1520,7 +1528,7 @@ class PyHSS_OAM_Ping(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/rollback_operation/last')
-class PyHSS_OAM_Rollback_Last(Resource):
+class NucleoSDM_OAM_Rollback_Last(Resource):
     @auth_required
     def get(self):
         '''Undo the last Insert/Update/Delete operation'''
@@ -1532,7 +1540,7 @@ class PyHSS_OAM_Rollback_Last(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/rollback_operation/<string:operation_id>')
-class PyHSS_OAM_Rollback_Last_Table(Resource):
+class NucleoSDM_OAM_Rollback_Last_Table(Resource):
     @auth_required
     def get(self, operation_id):
         '''Undo the last Insert/Update/Delete operation for a given operation id'''
@@ -1544,7 +1552,7 @@ class PyHSS_OAM_Rollback_Last_Table(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/serving_subs')
-class PyHSS_OAM_Serving_Subs(Resource):
+class NucleoSDM_OAM_Serving_Subs(Resource):
     def get(self):
         '''Get all Subscribers served by HSS'''
         try:
@@ -1555,7 +1563,7 @@ class PyHSS_OAM_Serving_Subs(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/serving_subs_pcrf')
-class PyHSS_OAM_Serving_Subs_PCRF(Resource):
+class NucleoSDM_OAM_Serving_Subs_PCRF(Resource):
     def get(self):
         '''Get all Subscribers served by PCRF'''
         try:
@@ -1566,7 +1574,7 @@ class PyHSS_OAM_Serving_Subs_PCRF(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/serving_subs_ims')
-class PyHSS_OAM_Serving_Subs_IMS(Resource):
+class NucleoSDM_OAM_Serving_Subs_IMS(Resource):
     def get(self):
         '''Get all Subscribers served by IMS'''
         try:
@@ -1577,7 +1585,7 @@ class PyHSS_OAM_Serving_Subs_IMS(Resource):
             return handle_exception(E)
 
 @ns_oam.route('/reconcile/ims/<string:imsi>')
-class PyHSS_OAM_Reconcile_IMS(Resource):
+class NucleoSDM_OAM_Reconcile_IMS(Resource):
     def get(self, imsi):
         '''Get current location of IMS Subscriber from all linked HSS nodes'''
         response_dict = {}
@@ -1625,7 +1633,7 @@ class PyHSS_OAM_Reconcile_IMS(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/pcrf_subscriber/list')
-class PyHSS_PCRF_Get_All_Served_Subscribers(Resource):
+class NucleoSDM_PCRF_Get_All_Served_Subscribers(Resource):
     def get(self):
         '''Get PCRF Data for all Subscribers'''
         try:
@@ -1700,7 +1708,7 @@ class PyHSS_PCRF_Get_All_Served_Subscribers(Resource):
             return handle_exception(traceback.format_exc())
 
 @ns_pcrf.route('/pcrf_subscriber_imsi/<string:imsi>')
-class PyHSS_OAM_Get_PCRF_Subscriber_all_APN(Resource):
+class NucleoSDM_OAM_Get_PCRF_Subscriber_all_APN(Resource):
     def get(self, imsi):
         '''Get PCRF Data for a Subscriber'''
         try:
@@ -1744,7 +1752,7 @@ class PyHSS_OAM_Get_PCRF_Subscriber_all_APN(Resource):
 
 
 @ns_pcrf.route('/pcrf_subscriber_imsi/<string:imsi>/<string:apn_id>')
-class PyHSS_OAM_Get_PCRF_Subscriber(Resource):
+class NucleoSDM_OAM_Get_PCRF_Subscriber(Resource):
     def get(self, imsi, apn_id):
         '''Get PCRF data'''
         try:
@@ -1781,7 +1789,7 @@ class PyHSS_OAM_Get_PCRF_Subscriber(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/pcrf_serving_apn_ip/<string:ip_address>')
-class PyHSS_PCRF_Get_Serving_APN_IP(Resource):
+class NucleoSDM_PCRF_Get_Serving_APN_IP(Resource):
     def get(self, ip_address):
         '''Get Serving APN Data for an IP Address'''
         try:
@@ -1799,7 +1807,7 @@ class PyHSS_PCRF_Get_Serving_APN_IP(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/')
-class PyHSS_PCRF(Resource):
+class NucleoSDM_PCRF(Resource):
     @ns_pcrf.doc('Push Charging Rule to a Subscriber')
     @ns_pcrf.expect(PCRF_Push_model)
     def put(self):
@@ -1840,7 +1848,7 @@ class PyHSS_PCRF(Resource):
         return result, 200
 
 @ns_pcrf.route('/clr_subscriber')
-class PyHSS_PCRF_CLR_Subscriber(Resource):
+class NucleoSDM_PCRF_CLR_Subscriber(Resource):
     @ns_pcrf.doc('Trigger Cancel Location Request for a Subscriber')
     @ns_pcrf.expect(PCRF_PCSCF_Restoration_Subscriber_model)
     def put(self):
@@ -1899,7 +1907,7 @@ class PyHSS_PCRF_CLR_Subscriber(Resource):
             return result, 500
 
 @ns_pcrf.route('/pcscf_restoration_subscriber')
-class PyHSS_PCRF_PSCSF_Restoration_Subscriber(Resource):
+class NucleoSDM_PCRF_PSCSF_Restoration_Subscriber(Resource):
     @ns_pcrf.doc('Trigger PCSCF Restoration for an IMS Subscriber')
     @ns_pcrf.expect(PCRF_PCSCF_Restoration_Subscriber_model)
     def put(self):
@@ -1951,7 +1959,7 @@ class PyHSS_PCRF_PSCSF_Restoration_Subscriber(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/pcscf_restoration')
-class PyHSS_PCRF_PSCSF_Restoration_Subscriber(Resource):
+class NucleoSDM_PCRF_PSCSF_Restoration_Subscriber(Resource):
     @ns_pcrf.doc('Trigger PCSCF Restoration for all IMS Subscribers attached to PCSCF')
     @ns_pcrf.expect(PCRF_PCSCF_Restoration_model)
     def put(self):
@@ -2004,7 +2012,7 @@ class PyHSS_PCRF_PSCSF_Restoration_Subscriber(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/<string:charging_rule_id>')
-class PyHSS_PCRF_Complete(Resource):
+class NucleoSDM_PCRF_Complete(Resource):
     def get(self, charging_rule_id):
         '''Get full Charging Rule + TFTs'''
         try:
@@ -2016,7 +2024,7 @@ class PyHSS_PCRF_Complete(Resource):
 
 
 @ns_pcrf.route('/subscriber_routing/<string:subscriber_routing>')
-class PyHSS_PCRF_SUBSCRIBER_ROUTING(Resource):
+class NucleoSDM_PCRF_SUBSCRIBER_ROUTING(Resource):
     def get(self, subscriber_routing):
         '''Get Subscriber info from Subscriber Routing'''
         try:
@@ -2027,7 +2035,7 @@ class PyHSS_PCRF_SUBSCRIBER_ROUTING(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/emergency_subscriber/<string:emergency_subscriber_id>')
-class PyHSS_EMERGENCY_SUBSCRIBER_Get(Resource):
+class NucleoSDM_EMERGENCY_SUBSCRIBER_Get(Resource):
     def get(self, emergency_subscriber_id):
         '''Get all emergency_subscriber data for specified emergency_subscriber ID'''
         try:
@@ -2064,7 +2072,7 @@ class PyHSS_EMERGENCY_SUBSCRIBER_Get(Resource):
             return handle_exception(E)   
 
 @ns_pcrf.route('/emergency_subscriber/')
-class PyHSS_EMERGENCY_SUBSCRIBER(Resource):
+class NucleoSDM_EMERGENCY_SUBSCRIBER(Resource):
     @ns_pcrf.doc('Create EMERGENCY_SUBSCRIBER Object')
     @ns_pcrf.expect(EMERGENCY_SUBSCRIBER_model)
     def put(self):
@@ -2081,7 +2089,7 @@ class PyHSS_EMERGENCY_SUBSCRIBER(Resource):
             return handle_exception(E)
 
 @ns_pcrf.route('/emergency_subscriber/list')
-class PyHSS_ALL_EMERGENCY_SUBSCRIBER(Resource):
+class NucleoSDM_ALL_EMERGENCY_SUBSCRIBER(Resource):
     @ns_apn.expect(paginatorParser)
     def get(self):
         '''Get all Emergency Subscribers'''
@@ -2094,7 +2102,7 @@ class PyHSS_ALL_EMERGENCY_SUBSCRIBER(Resource):
             return handle_exception(E)
 
 @ns_geored.route('/')
-class PyHSS_Geored(Resource):
+class NucleoSDM_Geored(Resource):
     @ns_geored.doc('Receive GeoRed data')
     @ns_geored.expect(GeoRed_model)
     @no_auth_required
@@ -2330,7 +2338,7 @@ class PyHSS_Geored(Resource):
             return response_json, 500
 
 @ns_geored.route('/peers')
-class PyHSS_Geored_Peers(Resource):
+class NucleoSDM_Geored_Peers(Resource):
     def get(self):
         '''Return the configured geored peers'''
         try:
@@ -2345,7 +2353,7 @@ class PyHSS_Geored_Peers(Resource):
             return response_json
 
 @ns_geored.route('/webhooks')
-class PyHSS_Geored_Webhooks(Resource):
+class NucleoSDM_Geored_Webhooks(Resource):
     def get(self):
         '''Return the configured geored webhooks'''
         try:
@@ -2360,7 +2368,7 @@ class PyHSS_Geored_Webhooks(Resource):
             return response_json
 
 @ns_push.route('/clr/<string:imsi>')
-class PyHSS_Push_CLR(Resource):
+class NucleoSDM_Push_CLR(Resource):
     @ns_push.expect(Push_CLR_Model)
     @ns_push.doc('Push CLR (Cancel Location Request) to MME')
     def put(self, imsi):

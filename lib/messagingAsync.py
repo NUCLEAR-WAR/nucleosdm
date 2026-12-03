@@ -9,7 +9,7 @@ import time, json, uuid
 
 class RedisMessagingAsync:
     """
-    PyHSS Redis Asynchronous Message Service
+    NucleoSDM Redis Asynchronous Message Service
     A class for sending and receiving redis messages asynchronously.
     """
 
@@ -19,7 +19,7 @@ class RedisMessagingAsync:
         if useUnixSocket:
             self.redisClient = redis.Redis(unix_socket_path=unixSocketPath, **auth)
         else:
-            from pyhss_config import config
+            from nucleosdm_config import config
             policy=config.get('redis',{}).get('discovery')
             if policy is None:self.redisClient = redis.Redis(host=host, port=port, **auth)
             else:

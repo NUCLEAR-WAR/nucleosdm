@@ -1,363 +1,105 @@
-# PyHSS Cx registration patch
+# NucleoSDM
 
-This package contains replacement and new files for the supplied PyHSS source,
-with repository-relative paths. Extract its contents into your fork's root and
-upload the files in their existing folders. Install the updated requirements
-and restart the PyHSS services. Your existing native subscriber and AuC records
-remain the source of credentials; Cx uses the configured PyHSS SQLAlchemy engine.
-The supplied archive's native UDR/PCF model additions are retained.
+Subscriber data management and Diameter services for mobile and IMS networks.
 
-Alternatively, apply `pyhss-cx-lab-debug.patch` from the original supplied PyHSS
-fork, or `pyhss-cx-lab-debug-update.patch` if the previous repo-ready package is
-already applied:
+NucleoSDM is independently maintained by **NUCLEAR-WAR and contributors**.
+It originated from [PyHSS](https://github.com/pyhss/pyhss), originally developed
+by Nick and the PyHSS contributors. It has since undergone substantial changes
+to IMS/Cx behavior, provisioning and subscriber data management and is **not a
+drop-in replacement for upstream PyHSS**. Original authorship and applicable
+copyright and license notices are preserved; see [NOTICE](NOTICE),
+[AUTHORS.md](AUTHORS.md) and [LICENSE](LICENSE).
+
+The original [NUCLEAR-WAR/pyhss fork](https://github.com/NUCLEAR-WAR/pyhss)
+remains available with its branches and history. NucleoSDM starts from its
+`devel` commit `e82480753ab7d7c664c02882a7502f4d56a6bdaa`.
+
+## Scope and status
+
+- Diameter HSS, AuC, IMS/Cx subscriber provisioning and registration handling.
+- Provisioned private/public identity associations, multiple private identities
+  and implicit registration sets, with explicit AKA and SIP Digest policies.
+- REST administration API and subscriber/Cx provisioning tools.
+- Inherited EIR, PCRF, GSUP and geographic redundancy components.
+- SQLite, MariaDB/MySQL and PostgreSQL persistence, including integrated
+  UDR/PCF data models and a tool for importing legacy separate SQLite data.
+- Redis-backed messaging and Prometheus monitoring.
+
+The separate 5GC UDR/PCF HTTP services, lab admin UI and CSCF configuration
+are not included in this repository. Table names do not imply their presence.
+Live interoperability and interface coverage must be validated for your network;
+this project does not claim complete 3GPP conformance or certification.
+
+Initial standalone development version: **1.0.0rc1**. A version in source does
+not imply a published or validated release. See [CHANGELOG.md](CHANGELOG.md).
+
+## Fresh Docker installation
+
+Use a Linux Docker host with Docker Compose. Review `docker/.env`, especially
+the network identity, database settings and provisioning key, before starting.
+Replace the example provisioning key. Keep MCC/MNC as digit strings.
 
 ```sh
-git apply --check /path/to/pyhss-cx-lab-debug.patch
-git apply /path/to/pyhss-cx-lab-debug.patch
+git clone https://github.com/NUCLEAR-WAR/nucleosdm.git
+cd nucleosdm
+docker compose -f docker/docker-compose.yaml build
+docker compose -f docker/docker-compose.yaml up -d --no-build
+```
+
+All application roles share the locally built `nucleosdm:local` image.
+Compose does not pull the upstream PyHSS image. API, Diameter and GSUP ports
+bind to loopback by default; configure reachability for your peers.
+API documentation: `http://127.0.0.1:8080/docs/`.
+
+Existing deployments must follow [MIGRATION.md](docs/MIGRATION.md) first,
+including explicitly selecting their database and Redis volumes. A new volume
+name is not a data migration.
+
+## Source installation
+
+Use Python 3.11 or newer on Linux. SCTP requires its platform library and
+headers (`libsctp-dev` on Debian). Provision Redis and your SQL backend
+separately. Install the system development dependencies needed by the packages.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m pip install .
+export NUCLEOSDM_CONFIG=/absolute/path/to/config.yaml
+nucleosdm_hss
 ```
 
-The full patch is checked against `pyhss-master (1).zip`, and the update patch
-against the previous `pyhss-cx-repo-ready.zip` package. If your fork
-has additional changes in these files, review the diff before replacing them.
-This changes-only package is intended for that PyHSS fork, rather than the
-separate merged IMS lab whose database extension differs.
+Start the other roles (`nucleosdm_diameter`, `nucleosdm_api`, and optional
+services) under a service manager. The HSS role prepares the database first.
+Source-tree execution remains available via `python services/hssService.py`.
+`NUCLEOSDM_CONFIG` takes precedence over the legacy `PYHSS_CONFIG` variable.
+New system config paths use `/etc/nucleosdm` and `/usr/share/nucleosdm`.
 
-Subscriber identities, secrets and authentication policies come from the native
-database and explicitly provisioned profiles. The operator's `hss.OriginHost`,
-`hss.OriginRealm`, `hss.MCC` and `hss.MNC` come from configuration. Keep MCC and
-MNC as quoted digit strings to preserve leading zeroes. MCC must contain three
-digits and MNC two or three. Missing values fail instead of selecting a default
-network. Standard Diameter identifiers, result codes and algorithm constants
-remain in the code because the protocol defines them.
+## Documentation and tests
 
-## Provision identities before registration
-
-UAR, MAR and SAR never create an IMPI/IMPU association from a request. For a
-fixed subscriber whose authentication username differs from the native IMSI,
-explicitly associate the full private and public identities with its existing
-IMS subscription before registering. Existing native IMSIs are not rewritten.
-Legacy IFC profiles remain a read-only source of pre-provisioned identities.
-
-Create your own profile JSON with these fields:
-
-| Field | Value to supply |
-|---|---|
-| `private_identities` | List of exact full private identities, including the home realm |
-| `public_identities` | List of objects with `identity`, `set_id` and `barred` |
-| `authentication_scheme` | Default provisioned scheme: `SIP Digest` or `Digest-AKAv1-MD5` |
-| `authentication_schemes` | Optional map from full private identity to a scheme or an explicit list of allowed schemes |
-| `digest_realm` | The provisioned authentication realm |
-| `visited_networks` | List of permitted visited network identifiers |
-| `unregistered_service` | Boolean indicating provisioned unregistered service policy |
-
-Use a shared `set_id` for public identities in the same implicit registration
-set. An optional public identity's `private_identities` list restricts its
-association to provisioned private identities. Every identity in an implicit
-registration set must have the same private associations. No subscriber-specific
-profile is included in this package.
-
-Run the provisioning tool with the same `PYHSS_CONFIG` as your running HSS.
-The variables below must contain your actual configuration path, existing IMS
-subscriber database ID and profile path:
+- [Migration from the fork](docs/MIGRATION.md)
+- [Cx provisioning notes](docs/CX.md)
+- [Database notes](docs/databases.md)
+- [API provisioning](docs/provisioning.md)
+- [Monitoring](docs/monitoring.md)
+- [Origins and baseline](docs/PROVENANCE.md)
+- [Release checklist](docs/release.md)
+- [Local validation results and remaining checks](docs/VALIDATION.md)
 
 ```sh
-PYHSS_CONFIG="$HSS_CONFIG_PATH" python tools/provision_cx_profile.py \
-  --ims-subscriber-id "$IMS_SUBSCRIBER_ID" --profile "$CX_PROFILE_PATH"
+python -m pip install -r requirements-test.txt
+python -m pytest
 ```
 
-The tool also accepts `--msisdn` instead of `--ims-subscriber-id`. It matches an
-existing IMS row; it does not create a subscriber or assign an S-CSCF.
-Replacing an existing profile requires explicit `--replace` after de-registration.
-Startup creates three additive `ims_cx_*` tables through the native database
-engine. Provisioning and runtime changes use transactions, including SQN updates.
+Run the full suite in a disposable Linux environment with Redis, MariaDB and
+PostgreSQL available. Never point tests at a running deployment. External lab
+tests require separately maintained sources and otherwise may skip.
 
-## Registration behavior
+## License and corresponding source
 
-| Procedure | Expected behavior |
-|---|---|
-| First UAR without an assignment | Experimental FIRST_REGISTRATION; no identity or runtime writes |
-| MAR | Authenticate using the linked native AuC, select S-CSCF and mark authentication pending |
-| UAR after MAR | Experimental SUBSEQUENT_REGISTRATION with the assigned S-CSCF |
-| SAR REGISTRATION | Mark registration successful, clear pending and return subscription data |
-| UAR DE_REGISTRATION | Read-only query; preserve state until SAR |
-| SAR de-registration | Update the relevant registration and clear routing when no longer needed |
-
-A second UAR after MAR may correctly be SUBSEQUENT_REGISTRATION during the same
-SIP registration exchange. Authentication pending is distinct from successful
-registration. A legacy S-CSCF value without a registration timestamp is not
-treated as evidence of an assignment; timestamped legacy registrations are retained.
-
-Fixed MAA uses standard `SIP Digest` and grouped SIP-Digest-Authenticate with
-HA1 calculated from the full IMPI, realm and provisioned secret. No plaintext
-password is returned. AKA uses actual Milenage vectors; authenticated AUTS is
-verified before SQN changes. UAR/LIR remain read-only, and native administrative
-de-registration clears corresponding Cx state. Outbound RTR uses the provisioned
-private identity and assigned destination.
-
-The S-CSCF must request `SIP Digest` for fixed authentication. In Kamailio
-`ims_auth`, the challenge argument `3GPP-Digest` selects that Cx scheme.
-A peer requesting legacy `Digest-MD5` is rejected by default. If an operator
-explicitly sets `hss.cx.accept_legacy_digest_md5: true`, that request alias is
-accepted but MAA still emits standard SIP Digest with HA1.
-
-A Push-Profile-Answer with `DIAMETER_ERROR_USER_UNKNOWN` means that the assigned
-S-CSCF holds no registration of the private identity the request named, for
-example after a restart of that S-CSCF. The HSS then removes this identity from
-the registered identities of the registration set, and releases the set's
-S-CSCF assignment when it was the last one. The API reports
-`not_registered_at_scscf`. Set `hss.cx.reconcile_ppr_user_unknown: false` to
-keep the stored registration state unchanged.
-
-Authentication policy is provisioned per private identity. A mobile identity can
-retain `Digest-AKAv1-MD5` while a fixed alias on the same native IMS subscription
-uses `SIP Digest`. An explicit list may allow both for a lab identity. Neither
-request handlers nor username length, number format or User-Agent add a scheme.
-For `Unknown` (also accepting Kamailio's lowercase spelling), the HSS selects
-SIP Digest only when it is explicitly allowed. An AKA-only profile returns 5006
-for that request, as required by TS 29.228 section 6.3.1. A real mobile S-CSCF
-must therefore request `Digest-AKAv1-MD5` explicitly on this strict implementation.
-
-The accompanying IMS S-CSCF patch fixes the original unconditional MD5 fallback.
-It uses the configured AKA default for mobile initial registration and standard
-3GPP-Digest for the dedicated fixed P-CSCF Path. An explicit client AKA algorithm
-is preserved; an IPsec-3GPP Security-Client offer uses the mobile default even on
-that fixed ingress. The fixed Path pattern is an operator configuration entry
-derived from the lab's IMS domain, with no embedded subscriber or site address.
-
-Set `hss.cx.server_capabilities` to the operator's actual `mandatory` and
-`optional` capability lists when capability-based S-CSCF selection is used.
-No capability IDs or S-CSCF endpoints are invented by the new Cx handlers.
-
-## Lookup names
-
-A REGISTER without an Authorization header carries no private identity. The
-S-CSCF then derives one from the public identity in To by removing the scheme,
-port and URI parameters (TS 24.229 V19.7.0 5.4.1.1 item 3) and sends it as
-User-Name. `sip:+4930123@ims.example;user=phone` becomes `+4930123@ims.example`.
-That name is usually not a provisioned private identity. As operator policy
-(the "alternative mechanisms" of that item), this HSS maps such a *lookup name*
-to the real private identity that authenticates. Production SIP clients
-normally send username = phone number and authentication name = IMPI, so they
-do not need this. It is for clients and gateways that send no Authorization
-header on the first REGISTER.
-
-One rule applies to both kinds of lookup name:
-
-- **Stored:** `digest_identity_aliases` maps the name to a private identity of
-  the same subscription. The name itself is not listed in `private_identities`
-  and must not be a private identity of any subscription.
-- **Derived:** the user part of the name equals the user part of the public
-  identity, with or without a leading `+`, and its domain equals the public
-  identity's host. URI parameters are ignored. Only SIP and SIPS public
-  identities qualify.
-- The target is associated with the public identity of the request and allows
-  SIP Digest. A derived name needs exactly one such private identity; with two
-  or more the request gets `DIAMETER_ERROR_USER_UNKNOWN`.
-- A private identity of the subscription is never a lookup name.
-- The name only gets the first SIP Digest challenge. MAA returns the real
-  private identity as User-Name, with that identity's H(A1). A request for
-  `Digest-AKAv1-MD5` is refused with `DIAMETER_ERROR_AUTH_SCHEME_NOT_SUPPORTED`,
-  and no vectors are generated. In SAR the name is refused with
-  `DIAMETER_ERROR_IDENTITIES_DONT_MATCH`: the S-CSCF must register with the
-  private identity from the MAA.
-- `service_type` plays no part. A mobile subscription can carry a SIP Digest
-  identity with its own password beside the SIM identity. The same number then
-  works from the SIM (AKA, IMSI identity) and from a SIP client (Digest).
-
-Store a name with the CLI. Give the real private identity with
-`--private-identity` and the name only with `--digest-identity-alias`:
-
-```sh
-python tools/provision_cx_profile.py --ims-subscriber-id "$IMS_SUBSCRIBER_ID" \
-  --private-identity "$DIGEST_IMPI" --public-identity "$IMPU" \
-  --authentication-scheme 'SIP Digest' --visited-network "$VISITED_NETWORK" \
-  --set-id "$SET_ID" --preserve-existing --associate-existing-public \
-  --digest-identity-alias "$LOOKUP_NAME" "$DIGEST_IMPI" \
-  --digest-password "$DIGEST_IMPI" "$PASSWORD" --replace
-```
-
-`tools/diagnose_cx.py` reports a lookup name as `digest_lookup_alias` and
-names the private identity it resolves to.
-
-## Lab MySQL without TLS and diagnosing USER_UNKNOWN
-
-To explicitly disable TLS for PyHSS's MySQL/MariaDB connection, add this key
-inside the existing `database` section of the actual runtime PyHSS configuration:
-
-```yaml
-database:
-  ssl_disabled: true
-```
-
-Keep your existing database type, server, database name, username and password
-in that same section. Restart all PyHSS processes after changing the setting.
-This forwards `ssl_disabled=True` to PyMySQL. Omitting it leaves the driver's
-default policy in place; `false` does not require encryption. SQLite and
-PostgreSQL are unaffected by this MySQL-specific option. If the server or
-database account requires TLS, it must also permit this lab connection without
-TLS. This flag does not change the server's policy or Diameter/SIP transport.
-
-If your Compose startup generates the configuration, edit the generating
-template too. For the previously supplied merged lab, add the boolean to the
-`database` section in `docker/config.yaml` and recreate the PyHSS containers.
-For a source build, rebuild the PyHSS image to include these updated files.
-
-Run diagnostics inside the PyHSS environment with the same configuration:
-
-```sh
-PYHSS_CONFIG="$HSS_CONFIG_PATH" python tools/diagnose_cx.py \
-  --private-identity "$IMPI" --public-identity "$IMPU" --ifc-report
-```
-
-For an existing container, set `PYHSS_CONTAINER` and `PYHSS_ROOT` to its actual
-name and PyHSS source path, then run:
-
-```sh
-docker exec -w "$PYHSS_ROOT" "$PYHSS_CONTAINER" python tools/diagnose_cx.py \
-  --private-identity "$IMPI" --public-identity "$IMPU" --ifc-report
-```
-
-Supply the exact User-Name and Public-Identity from the failing UAR, including
-their realms and public URI scheme. If the container needs an explicit config
-path, pass `-e PYHSS_CONFIG="$HSS_CONFIG_PATH"` before its container name.
-
-The tool opens a connection with the same native connector settings, queries
-its session `Ssl_cipher` and checks both identities independently, their
-association, native subscriber/AuC links and legacy IFC validity. It creates
-no tables, provisions no identities and changes no registration or SQN. Output
-contains no Ki, OPc, passwords or connection URLs. `mysql_connection_encrypted`
-must be `false` with an empty `mysql_tls_cipher` for plaintext transport.
-The check verifies a new connection using the same settings; restart the live
-workers so existing pooled connections also use the changed policy.
-
-The live HSS also logs explicit lookup reasons such as
-`public_identity_not_provisioned`, `private_identity_not_provisioned` or
-`native_auc_not_found`, without including authentication secrets.
-Experimental 3GPP 5001 is USER_UNKNOWN. Backend exceptions in these patched
-handlers return base 5012. A SQLAlchemy `ROLLBACK` after a read is normal, and
-`cached since` indicates reuse of compiled SQL rather than cached subscriber data.
-
-If the public identity is missing, provision the exact static identity profile
-using `tools/provision_cx_profile.py` before registration. An existing MSISDN row
-alone does not provision every possible full IMPI/IMPU. If the same subscription
-already has an explicit profile, inspect and preserve its other identities when
-replacing it. This is operator provisioning, never learning a binding from UAR.
-Disabling MySQL encryption does not resolve a missing identity.
-
-For a simple fixed SIP Digest profile, the CLI can provision explicit values
-without creating a JSON file. Set `IMPI`, `IMPU`, `VISITED_NETWORK` and
-`IMS_SUBSCRIBER_ID` to the operator-approved values first:
-
-```sh
-docker exec -w "$PYHSS_ROOT" "$PYHSS_CONTAINER" python tools/provision_cx_profile.py \
-  --ims-subscriber-id "$IMS_SUBSCRIBER_ID" \
-  --private-identity "$IMPI" --public-identity "$IMPU" \
-  --authentication-scheme 'SIP Digest' --visited-network "$VISITED_NETWORK" \
-  --set-id fixed --preserve-existing
-```
-
-Repeat `--private-identity`, `--public-identity` or `--visited-network` to provision
-additional explicit entries. Use `--profile` JSON for barred identities or more
-complex implicit sets. The inline options and `--profile` are mutually exclusive.
-This command does not assign an S-CSCF. A fresh initial UAR remains
-FIRST_REGISTRATION because provisioning creates no runtime registration state.
-The fixed client's password must match the native AuC secret used for SIP Digest.
-Keep its authentication username equal to the full provisioned private identity.
-
-`--preserve-existing` reads the pre-provisioned legacy/explicit profile at operator
-provisioning time and retains its identities, sets and authentication policies.
-It does not run during UAR. Use a distinct `--set-id` for a new fixed alias so
-the existing mobile registration set remains intact. Replacing a profile already
-stored in `ims_cx_profile` still requires `--replace` after de-registration.
-
-For a softphone using the *same* IMSI private identity as a SIM, explicitly allow
-SIP Digest in addition to existing AKA. This preserves AKA rather than replacing
-it. Supply that existing full private/public identity and its visited network:
-
-```sh
-docker exec -w "$PYHSS_ROOT" "$PYHSS_CONTAINER" python tools/provision_cx_profile.py \
-  --ims-subscriber-id "$IMS_SUBSCRIBER_ID" \
-  --private-identity "$IMPI" --public-identity "$IMPU" \
-  --authentication-scheme 'SIP Digest' --visited-network "$VISITED_NETWORK" \
-  --preserve-existing --allow-additional-scheme
-```
-
-The existing scheme is retained. Without `--allow-additional-scheme`, adding a
-different scheme to an existing private identity is rejected. Allowing both is
-an explicit lab provisioning policy; it does not silently allow Digest-MD5.
-
-## Reference capture comparison
-
-The supplied successful production capture uses MAR `Unknown`, followed by MAA
-`SIP Digest` with grouped Digest-Realm/Algorithm/QoP/HA1, then subsequent UAR 2002
-and successful SAR. Its LDAP backend stores subscriber data; PyHSS performs those
-lookups through its configured native database. The backend choice does not
-change the Diameter authentication scheme.
-
-The supplied original real-mobile capture uses lowercase `unknown` followed by
-MAA `Digest-AKAv1-MD5`, with RAND/AUTN, XRES, CK and IK. The old HSS accepted that
-scheme fallback. The strict patch retains those AKA vectors and successful SAR
-while correcting the S-CSCF's MAR request to explicit AKA. It does not copy the
-old fallback or its first-UAR prefilled Server-Name behavior as normative rules.
-
-From the original IMS lab root, apply `ims-scscf-mobile-fixed-auth.patch` and
-recreate the S-CSCF so its startup copies the changed configuration:
-
-```sh
-git apply --check /path/to/ims-scscf-mobile-fixed-auth.patch
-git apply /path/to/ims-scscf-mobile-fixed-auth.patch
-docker compose up -d --force-recreate scscf
-```
-
-For the previously delivered merged lab, use
-`ims-scscf-mobile-fixed-auth-merged.patch` instead; its paths begin with `ims/`.
-The patches are checked against their corresponding supplied baselines.
-Kamailio itself is not run locally; validate its startup and capture the new MAR
-on the target lab. Keep MySQL TLS disabling and authentication policy provisioning
-as separate operator settings.
-
-## Validation and scope
-
-The included Cx tests generate synthetic identities, realms, keys and passwords,
-then use actual native database rows, Diameter encoding/decoding and Milenage.
-Run them with the existing repository test configuration:
-
-```sh
-PYHSS_CONFIG=tests/config.yaml PYTHONPATH=lib python -m pytest tests/test_cx_registration.py -q
-```
-
-For database backend tests, set `PYHSS_CX_TEST_URL` to an empty disposable
-database whose name begins with `pyhss_test_cx`. These tests reset that selected
-database. See `cx-validation.json` for the package's checks and earlier backend
-validation. Live SIP registration on the target S-CSCF remains to be validated.
-
-This patch addresses the reviewed distinct-user Cx registration procedures.
-Optional IMS restoration, PSI/wildcard identities, NASS/GIBA and WebRTC are not
-implemented or advertised. Native PPR and complete per-private/implicit-set
-GeoRed replication are outside this change. It is not full-stack 3GPP certification.
-
-### Cx features, charging and transport
-
-- **Supported-Features:** the HSS supports AliasInd (TS 29.229 7.2.1) and lists
-  it in every Cx answer. An S-CSCF that lists AliasInd in its SAR gets an
-  `AliasIdentityGroupID` per public identity, one group per service profile.
-- **Charging-Information:** set the charging function names per subscription in
-  the Cx definition (`charging`), or for all in `hss.cx.charging`, with the keys
-  `primary_event_charging_function_name`, `secondary_event_charging_function_name`,
-  `primary_charging_collection_function_name`,
-  `secondary_charging_collection_function_name`. The SAA carries them with the
-  user profile (TS 29.228 6.6).
-- **SIP Digest password change:** a changed password of a registered private
-  identity is pushed to its S-CSCF with a PPR carrying SIP-Auth-Data-Item
-  (TS 29.228 6.5.2.4). `hss.cx.push_digest_updates: false` turns it off.
-- **IMS SQNs:** `hss.cx.sqn_index` (0..31) puts IMS AKA vectors in the TS 33.102
-  Annex C array scheme with their own IND, clear of the 5G UDM.
-- **Transport:** TS 29.229 clause 6 requires SCTP for Cx and Dx. PyHSS supports
-  SCTP (`hss.transport: SCTP`), but the lab runs Cx over TCP, because the
-  Kamailio and container setup there uses TCP. That is a deviation from the
-  standard, accepted for the lab only.
-
-References: [TS 29.228](https://www.etsi.org/deliver/etsi_ts/129200_129299/129228/18.00.00_60/ts_129228v180000p.pdf),
-[TS 29.229](https://www.etsi.org/deliver/etsi_ts/129200_129299/129229/18.00.00_60/ts_129229v180000p.pdf),
-[Kamailio ims_auth](https://github.com/kamailio/kamailio/blob/master/src/modules/ims_auth/authorize.c).
+NucleoSDM is licensed under **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
+The API exposes `/source` and links to source from its documentation. For
+modified deployments, set `NUCLEOSDM_SOURCE_URL` to the corresponding source of
+the exact deployed version and ensure remote users can access it at no charge.
+The image publisher embeds its source commit URL automatically.

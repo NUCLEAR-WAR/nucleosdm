@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from database import Database
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 top_dir = Path(Path(__file__) / "../..").resolve()
 test_db = os.path.join(top_dir, "tests/.pyhss_test_database_upgrade.db")
@@ -205,9 +205,10 @@ def v2_database_with_october_qos_profile(rows=False):
     db = Database(LogTool(config), main_service=True)
     db.engine.dispose()
     conn = sqlite3.connect(test_db)
-    conn.executescript("DROP TABLE qos_profile;" + OCTOBER_QOS_PROFILE +
-                       "DELETE FROM database_schema_version;"
-                       "INSERT INTO database_schema_version (upgrade_id, comment) VALUES (1, 'test'), (2, 'test');")
+    conn.executescript(
+        "DROP TABLE qos_profile;" + OCTOBER_QOS_PROFILE + "DELETE FROM database_schema_version;"
+        "INSERT INTO database_schema_version (upgrade_id, comment) VALUES (1, 'test'), (2, 'test');"
+    )
     if rows:
         conn.execute("INSERT INTO qos_profile VALUES (1, 'qosVoNR', 1, 1, 20, 0, 0, 1)")
     conn.commit()

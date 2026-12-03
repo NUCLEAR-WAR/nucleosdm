@@ -11,12 +11,12 @@ sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../lib"))
 from messaging import RedisMessaging
 from banners import Banners
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 class LogService:
     """
-    PyHSS Log Service
+    NucleoSDM Log Service
     A class for handling queued log entries in the Redis DB.
     This class is synchronous and not high-performance.
     """
@@ -62,7 +62,7 @@ class LogService:
                     continue
 
                 logFileName = f"{logService}_logging_file"
-                logFilePath = self.logFilePaths.get(logFileName, '/var/log/pyhss.log')
+                logFilePath = self.logFilePaths.get(logFileName, '/var/log/nucleosdm.log')
 
                 if logService not in activeLoggers:
                     activeLoggers[logService] = self.logTool.setupFileLogger(loggerName=logService, logFilePath=logFilePath)

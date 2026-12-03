@@ -1,3 +1,24 @@
+# NucleoSDM changelog
+
+## [Unreleased] - standalone development candidate 1.0.0rc1
+
+- Import devel e824807 from NUCLEAR-WAR/pyhss with its complete ancestry.
+- Establish NucleoSDM packaging, commands, services, paths and documentation.
+- Preserve original copyright notices and AGPL-3.0-or-later licensing.
+- Build one shared local image; publish new images to the NucleoSDM GHCR target.
+- Retain schema version 3, SQL layouts, Redis keys and protocol fixtures.
+- Add explicit configuration/Redis/log environment variable transition aliases.
+- Add migration instructions and a public corresponding-source link in the API.
+- Escape SQLite source URIs correctly for Windows paths and special filenames.
+
+No stable release is declared by this entry. The original fork is retained.
+
+---
+
+## Historical PyHSS changelog
+
+The entries below predate the standalone NucleoSDM project.
+
 # Changelog
 
 All notable changes to PyHSS are documented in this file, beginning from [Service Overhaul #168](https://github.com/nickvsnetworking/pyhss/pull/168).

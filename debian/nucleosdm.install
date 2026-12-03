@@ -1,0 +1,16 @@
+# Original systemd services. Services that don't get installed:
+# * pyhss_database.service: https://github.com/nickvsnetworking/pyhss/issues/264
+# * nucleosdm_geored.service: disabled in the default config
+# * nucleosdm_log.service: using systemd's journal instead
+# * nucleosdm.service: meta-service making assumptions about what services are used
+/systemd/nucleosdm_api.service /lib/systemd/system/
+/systemd/nucleosdm_diameter.service /lib/systemd/system/
+/systemd/nucleosdm_gsup.service /lib/systemd/system/
+/systemd/nucleosdm_hss.service /lib/systemd/system/
+/systemd/nucleosdm_metric.service /lib/systemd/system/
+
+# distro_packaging.conf drop-ins for systemd services
+/debian/systemd/* /lib/systemd/system/
+
+# Config
+/config.yaml /etc/nucleosdm/

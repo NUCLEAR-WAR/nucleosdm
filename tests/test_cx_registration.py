@@ -11,7 +11,7 @@ from sqlalchemy import select,func,text,update,create_engine
 from sqlalchemy.engine import make_url
 from database import Database,APN,AUC,SUBSCRIBER,IMS_SUBSCRIBER
 from diameter import Diameter
-from pyhss_config import config
+from nucleosdm_config import config
 from milenage import Milenage
 
 # Generated synthetic data: no real subscriber, credentials, or deployed realm.

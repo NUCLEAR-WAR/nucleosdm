@@ -1,4 +1,4 @@
-# This package uses dh-virtualenv to install PyHSS and a few vendored packages
+# This package uses dh-virtualenv to install NucleoSDM and a few vendored packages
 # into a venv. Where possible, the native debian package should be preferred,
 # so this debian package stays small, and the build dependencies and time do
 # not become unreasonable.
@@ -11,10 +11,10 @@
 # - https://github.com/syenchuk/smspdudecoder/blob/master/requirements.txt
 # - https://github.com/dsch/gsm0338/blob/master/pyproject.toml
 
-Source: pyhss
+Source: nucleosdm
 Section: devel
 Priority: optional
-Maintainer: Oliver Smith <osmith@sysmocom.de>
+Maintainer: NUCLEAR-WAR <abdo838@hotmail.com>
 Build-Depends:
 ###############################################################################
 ### RUNTIME DEPS START ########################################################
@@ -23,7 +23,7 @@ Build-Depends:
 # installed at build time (for running the testsuite) and when installing the #
 # final package.                                                              #
 ###############################################################################
-# pyhss runtime deps
+# nucleosdm runtime deps
 	python3-aiohttp,
 	python3-flask,
 	python3-influxdb,
@@ -56,7 +56,7 @@ Build-Depends:
 ###############################################################################
 ### RUNTIME DEPS END ##########################################################
 ###############################################################################
-# pyhss test deps
+# nucleosdm test deps
 	python3-pytest,
 	python3-pytest-env,
 	python3-sqlglot,
@@ -72,7 +72,7 @@ Build-Depends:
 	debhelper-compat (= 13),
 Standards-Version: 4.7.0
 
-Package: pyhss
+Package: nucleosdm
 Architecture: any
 Depends:
 ###############################################################################
@@ -82,7 +82,7 @@ Depends:
 # installed at build time (for running the testsuite) and when installing the #
 # final package.                                                              #
 ###############################################################################
-# pyhss runtime deps
+# nucleosdm runtime deps
 	python3-aiohttp,
 	python3-flask,
 	python3-influxdb,
@@ -118,4 +118,7 @@ Depends:
 # misc
 	${misc:Depends},
 	systemd-sysusers,
-Description: Python Home Subscriber Server implementing Diameter / 3GPP Interfaces
+Homepage: https://github.com/NUCLEAR-WAR/nucleosdm
+Description: Subscriber data management and Diameter services for mobile and IMS networks
+ Independently maintained from PyHSS, with IMS/Cx provisioning and subscriber
+ data management. See /usr/share/doc/nucleosdm/NOTICE for project origins.

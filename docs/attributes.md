@@ -1,4 +1,4 @@
-## PyHSS Attributes
+## NucleoSDM Attributes
 
 Because sometimes you want to add extra stuff onto Subscribers, we have the Attributes API which allows you to store extra stuff to do with a subscriber along side the Subscriber.
 

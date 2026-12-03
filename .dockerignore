@@ -9,6 +9,10 @@ README.md
 systemd
 tests
 tools
+
+build
+dist
+*.egg-info
 config.yaml
 
 venv

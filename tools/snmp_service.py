@@ -1,4 +1,4 @@
-# This SNMP service pulls stats written to Redis by PyHSS and presents them as SNMP
+# This SNMP service pulls stats written to Redis by NucleoSDM and presents them as SNMP
 # Copyright 2021 Nick <nick@nickvsnetworking.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import logging
@@ -13,7 +13,7 @@ from pysnmp.smi import instrum, builder
 from pysnmp.proto.api import v2c
 import datetime
 import redis
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 import redis

@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select
 from cx_repository import CxRepository
 from cx_provisioning import CxProvisioning
-from pyhss_config import config
+from nucleosdm_config import config
 from test_cx_registration import (lab,REALM,MOBILE_IMPI,MOBILE_IMPU,MOBILE_MSISDN,IMPI,
     digits,request,result,mar,sar,snapshot,NullLog)
 from test_cx_associations import tool_module

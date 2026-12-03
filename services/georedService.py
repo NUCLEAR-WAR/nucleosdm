@@ -12,13 +12,14 @@ sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../lib"))
 
 from messagingAsync import RedisMessagingAsync
 from banners import Banners
+from version import __version__
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 from service_discovery import resolve_http_url
 
 class GeoredService:
     """
-    PyHSS Geored Service
+    NucleoSDM Geored Service
     Handles updating and sending webhooks to remote endpoints.
     """
 
@@ -63,7 +64,7 @@ class GeoredService:
             if operation not in requestOperations:
                 return False
             
-            headers = {"Content-Type": "application/json", "Transaction-Id": str(transactionId), "User-Agent": f"PyHSS/1.0.1 (Geored)"}
+            headers = {"Content-Type": "application/json", "Transaction-Id": str(transactionId), "User-Agent": f"NucleoSDM/{__version__} (Geored)"}
 
             for attempt in range(retryCount):
                 try:
@@ -188,7 +189,7 @@ class GeoredService:
                 return False
             
             if 'User-Agent' not in headers:
-                headers['User-Agent'] = f"PyHSS/1.0.1 (Webhook)"
+                headers['User-Agent'] = f"NucleoSDM/{__version__} (Webhook)"
 
             for attempt in range(retryCount):
                 try:

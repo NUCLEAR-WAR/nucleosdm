@@ -1,4 +1,4 @@
-# PyHSS GSUP SS Controller
+# NucleoSDM GSUP SS Controller
 # Copyright 2025-2026 Alexander Couzens <lynxis@fe80.eu>
 # Copyright 2026 Lennart Rosam <hello@takuto.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -11,8 +11,8 @@ from pathlib import Path
 import asn1tools
 from gsup.controller.abstract_controller import GsupController
 from gsup.protocol.gsup_msg import GsupMessageBuilder, GsupMessageUtil
+from nucleosdm_config import config
 from osmocom.gsup.message import MsgType
-from pyhss_config import config
 from smspdudecoder.codecs import GSM
 
 # GSM MAP local error codes (see GSMMAPLocalErrorcode in ussd.asn1)

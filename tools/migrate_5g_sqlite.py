@@ -1,4 +1,5 @@
 # Copyright 2026 PyHSS contributors
+# Copyright 2026 NUCLEAR-WAR and NucleoSDM contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Copy the SQLite data of pyhss_udr (5g.db) and pyhss_pcf (pcf.db) into the
 HSS database (schema version 2), without data loss.
@@ -15,7 +16,7 @@ HSS database (schema version 2), without data loss.
 - --dry-run performs every check and writes nothing.
 
 Usage:
-  PYHSS_CONFIG=/path/config.yaml python tools/migrate_5g_sqlite.py \\
+  NUCLEOSDM_CONFIG=/path/config.yaml python tools/migrate_5g_sqlite.py \\
       --udr-db /var/lib/pyhss-udr/5g.db --pcf-db /var/lib/pyhss-pcf/pcf.db [--dry-run]
 """
 import argparse
@@ -110,7 +111,7 @@ def snapshot(path, workdir):
 
 def source_rows(path, name, target):
     """Rows of one SQLite table, converted to the target's column types."""
-    conn = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    conn = sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
     try:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone():
             return None, None
@@ -227,10 +228,10 @@ def main():
         parser.error('give --udr-db, --pcf-db or both')
     from database import Base, Database
     from logtool import LogTool
-    from pyhss_config import config
+    from nucleosdm_config import config
     db = Database(LogTool(config), main_service=False)
     if DatabaseSchema.latest < 3:
-        raise SystemExit('This PyHSS has no schema version 3')
+        raise SystemExit('This NucleoSDM has no schema version 3')
     try:
         report = migrate(db.engine, Base.metadata, [(args.udr_db, UDR_TABLES), (args.pcf_db, PCF_TABLES)], args.dry_run)
     except MigrationError as error:

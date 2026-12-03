@@ -1,4 +1,4 @@
-# PyHSS GSUP Authentication Info Request Controller
+# NucleoSDM GSUP Authentication Info Request Controller
 # Copyright 2025 Lennart Rosam <hello@takuto.de>
 # Copyright 2025 Alexander Couzens <lynxis@fe80.eu>
 # Copyright 2026 eta <eta@eta.st>
@@ -12,7 +12,7 @@ from gsup.controller.abstract_controller import GsupController
 from gsup.protocol.gsup_msg import GsupMessageUtil, GsupMessageBuilder, GMMCause
 from gsup.protocol.ipa_peer import IPAPeer
 from logtool import LogTool
-from pyhss_config import get_unknown_subscriber_2g_reject_cause
+from nucleosdm_config import get_unknown_subscriber_2g_reject_cause
 from utils import validate_imsi, InvalidIMSI
 
 

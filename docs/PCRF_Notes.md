@@ -106,9 +106,9 @@ So here it is, our “Free NVN” rule:
 [Reference PCAP](https://nickvsnetworking.com/wp-content/uploads/2023/01/Diameter_Gx_ChargingRule_Install.pcap)
 
 
-## Charging Rules in the PyHSS PCRF Function
+## Charging Rules in the NucleoSDM PCRF Function
 
-PyHSS includes a PCRF function to allow it to serve the Gx interface and handle PCRF requests.
+NucleoSDM includes a PCRF function to allow it to serve the Gx interface and handle PCRF requests.
 
 To begin with via the [RESTful API](api.md) you'll need to define your TFTs.
 

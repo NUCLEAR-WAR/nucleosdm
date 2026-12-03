@@ -1,0 +1,19 @@
+NucleoSDM
+Copyright 2026 NUCLEAR-WAR and NucleoSDM contributors, for their contributions.
+
+Originally based on PyHSS, developed by Nick and the PyHSS contributors:
+https://github.com/pyhss/pyhss
+
+NucleoSDM is independently maintained and is not a drop-in replacement for
+upstream PyHSS. It retains code contributed by the original authors; their
+copyright and license notices remain in the source files and Git history.
+
+Source fork: https://github.com/NUCLEAR-WAR/pyhss
+Source branch: devel
+Migration baseline: e82480753ab7d7c664c02882a7502f4d56a6bdaa
+Standalone project: https://github.com/NUCLEAR-WAR/nucleosdm
+
+Modifications begun on 2026-12-03 and continued on 2026-12-04 establish the NucleoSDM project identity,
+packaging, service names, deployment paths, documentation and release workflows.
+The software is provided under AGPL-3.0-or-later; see LICENSE. Third-party
+components remain subject to their own notices and applicable licenses.

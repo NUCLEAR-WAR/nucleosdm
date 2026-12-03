@@ -1,0 +1,17 @@
+# Optional HTTP server providing an API for managing NucleoSDM.
+[Unit]
+Description=NucleoSDM API Service
+After=network.target
+Requires=nucleosdm_hss.service
+After=nucleosdm_hss.service
+
+[Service]
+Environment="PYTHONUNBUFFERED=1"
+Environment="NUCLEOSDM_LOG_STDOUT_NO_TIMESTAMP=1"
+User=root
+WorkingDirectory=/etc/nucleosdm/services/
+ExecStart=python3 apiService.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

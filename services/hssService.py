@@ -11,7 +11,7 @@ from banners import Banners
 from logtool import LogTool
 from baseModels import Peer, InboundData, OutboundData
 import pydantic_core
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 class HssService:
@@ -28,7 +28,7 @@ class HssService:
         self.mcc = config.get('hss', {}).get('MCC', '999')
         self.originRealm = config.get('hss', {}).get('OriginRealm', f'mnc{self.mnc}.mcc{self.mcc}.3gppnetwork.org')
         self.originHost = config.get('hss', {}).get('OriginHost', f'hss01')
-        self.productName = config.get('hss', {}).get('ProductName', f'PyHSS')
+        self.productName = config.get('hss', {}).get('ProductName', f'NucleoSDM')
         self.logTool.log(service='HSS', level='info', message=f"{self.banners.hssService()}", redisClient=self.redisMessaging)
         self.diameterLibrary = Diameter(
             logTool=self.logTool,

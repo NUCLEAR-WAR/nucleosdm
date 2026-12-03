@@ -6,7 +6,7 @@ hss:
   bind_port: 3868
   OriginHost: "hss01"
   OriginRealm: "epc.mnc001.mcc001.3gppnetwork.org"
-  ProductName: "pyHSS"
+  ProductName: "NucleoSDM"
   site_name: ""
   MCC: "001"
   MNC: "01"

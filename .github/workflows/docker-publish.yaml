@@ -1,52 +1,43 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: Publish Docker image
+name: Publish NucleoSDM image
 
 on:
+  workflow_dispatch:
   push:
-    # Publish `master` as Docker `latest` image.
-    branches:
-      - master
+    tags: ['v*']
 
-    # Publish `v1.2.3` tags as releases.
-    tags:
-      - v*
-
-  # Run tests for any PRs.
-  pull_request:
-
-env:
-  IMAGE_NAME: pyhss
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  push:
+  publish:
+    if: github.repository == 'NUCLEAR-WAR/nucleosdm'
     runs-on: ubuntu-latest
-    if: github.event_name == 'push'
-
     steps:
       - uses: actions/checkout@v7
-
-      - name: Build image
-        run:  docker build . --file docker/Dockerfile --tag $IMAGE_NAME
-
-      - name: Log into registry
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login docker.pkg.github.com -u ${{ github.actor }} --password-stdin
-
-      - name: Push image
+      - name: Build and publish to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          ACTOR: ${{ github.actor }}
         run: |
-          IMAGE_ID=docker.pkg.github.com/${{ github.repository }}/$IMAGE_NAME
-          # Change all uppercase to lowercase
-          IMAGE_ID=$(echo $IMAGE_ID | tr '[A-Z]' '[a-z]')
-          # Strip git ref prefix from version
-          VERSION=$(echo "${{ github.ref }}" | sed -e 's,.*/\(.*\),\1,')
-          # Strip "v" prefix from tag name
-          [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
-          # Use Docker `latest` tag convention
-          [ "$VERSION" == "master" ] && VERSION=latest
-          echo IMAGE_ID=$IMAGE_ID
-          echo VERSION=$VERSION
-          docker tag $IMAGE_NAME $IMAGE_ID:$VERSION
-          docker push $IMAGE_ID:$VERSION
+          set -eu
+          image="ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          tag="sha-${GITHUB_SHA}"
+          source_url="https://github.com/${REPOSITORY}/tree/${GITHUB_SHA}"
+          docker build . --file docker/Dockerfile --tag "${image}:${tag}" \
+            --build-arg "NUCLEOSDM_SOURCE_URL=${source_url}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "${image}:${tag}"
+          if [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#v}"
+            docker tag "${image}:${tag}" "${image}:${version}"
+            docker push "${image}:${version}"
+            if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              docker tag "${image}:${tag}" "${image}:latest"
+              docker push "${image}:latest"
+            fi
+          fi

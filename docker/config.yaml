@@ -16,7 +16,7 @@ hss:
   OriginRealm: "${HSS_ORIGIN_REALM:-epc.mnc001.mcc001.3gppnetwork.org}"
 
   #Value to populate as the Product name in Diameter responses
-  ProductName: "${HSS_PRODUCT_NAME:-pyHSS}"
+  ProductName: "${HSS_PRODUCT_NAME:-NucleoSDM}"
 
   #Name of the Site, shown in API
   site_name: "${HSS_SITE_NAME:-}"
@@ -145,26 +145,26 @@ eir:
   store_offnet_imsi: ${EIR_STORE_OFFNET_IMSI:-False}  # Whether or not to store an IMEI / IMSI pair that doesn't exist in the AUC
   simSwapNotification: ${EIR_SIM_SWAP_NOTIFICATION:-False} # If the IMEI for a stored IMSI/IMEI combo changes, notify the webhook endpoint
   # Define an optional TAC csv file path
-  #tac_database_csv: '/etc/pyhss/tac_database.csv'
+  #tac_database_csv: '/etc/nucleosdm/tac_database.csv'
 
 logging:
   level: "${LOGGING_LEVEL:-INFO}"
   logfiles:
-    # PyHSS logs can be viewed with journalctl when using the systemd services
+    # NucleoSDM logs can be viewed with journalctl when using the systemd services
     # or "docker compose logs" when using docker. While this should be enough
-    # for most use cases, it is also possible to start the separate PyHSS
+    # for most use cases, it is also possible to start the separate NucleoSDM
     # logService that then logs to the files listed below.
-    hss_logging_file: "${LOGGING_HSS_FILE:-/var/log/pyhss_hss.log}"
-    diameter_logging_file: "${LOGGING_DIAMETER_FILE:-/var/log/pyhss_diameter.log}"
-    geored_logging_file: "${LOGGING_GEORED_FILE:-/var/log/pyhss_geored.log}"
-    metric_logging_file: "${LOGGING_METRIC_FILE:-/var/log/pyhss_metrics.log}"
+    hss_logging_file: "${LOGGING_HSS_FILE:-/var/log/nucleosdm_hss.log}"
+    diameter_logging_file: "${LOGGING_DIAMETER_FILE:-/var/log/nucleosdm_diameter.log}"
+    geored_logging_file: "${LOGGING_GEORED_FILE:-/var/log/nucleosdm_geored.log}"
+    metric_logging_file: "${LOGGING_METRIC_FILE:-/var/log/nucleosdm_metrics.log}"
   sqlalchemy_sql_echo: ${LOGGING_SQLALCHEMY_SQL_ECHO:-False}
   sqlalchemy_pool_recycle: ${LOGGING_SQLALCHEMY_POOL_RECYCLE:-15}
   sqlalchemy_pool_size: ${LOGGING_SQLALCHEMY_POOL_SIZE:-30}
   sqlalchemy_max_overflow: ${LOGGING_SQLALCHEMY_MAX_OVERFLOW:-0}
 
 ## Database Parameters
-# PyHSS supports multiple database types. The default is SQLite, suitable for
+# NucleoSDM supports multiple database types. The default is SQLite, suitable for
 # development and small scale deployments. For big scale deployments, consider
 # using MySQL or PostgreSQL instead.
 database:
@@ -172,7 +172,7 @@ database:
   server: "${DATABASE_SERVER:-127.0.0.1}"
   username: "${DATABASE_USERNAME:-dbeaver}"
   password: "${DATABASE_PASSWORD:-password}"
-  database: "${DATABASE_NAME:-/var/lib/pyhss/hss.db}"
+  database: "${DATABASE_NAME:-/var/lib/nucleosdm/hss.db}"
 
 ## External Webhook Notifications
 webhooks:
@@ -190,11 +190,11 @@ ocs:
 geored:
   enabled: ${GEORED_ENABLED:-False}
   sync_actions: ["${GEORED_SYNC_ACTIONS:-HSS,IMS,PCRF,EIR}"]    #What event actions should be synced
-  endpoints:                         #List of PyHSS API Endpoints to update
+  endpoints:                         #List of NucleoSDM API Endpoints to update
     - "${GEORED_ENDPOINT_1:-http://hss01.mnc001.mcc001.3gppnetwork.org:8080}"
     - "${GEORED_ENDPOINT_2:-http://hss02.mnc001.mcc001.3gppnetwork.org:8080}"
 
-#Redis is required to run PyHSS. An instance running on a local network is recommended for production.
+#Redis is required to run NucleoSDM. An instance running on a local network is recommended for production.
 redis:
   # Which connection type to attempt. Valid options are: tcp, unix, sentinel
   # tcp - Connection via a standard TCP socket to a given host and port.

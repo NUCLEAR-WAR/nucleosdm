@@ -8,7 +8,7 @@ import socket
 import traceback
 import binascii
 from messagingAsync import RedisMessagingAsync
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 class DiameterAsync:

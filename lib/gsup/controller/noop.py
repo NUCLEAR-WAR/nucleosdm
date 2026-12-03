@@ -1,4 +1,4 @@
-# PyHSS GSUP Noop Controller - A controller that does nothing for a given
+# NucleoSDM GSUP Noop Controller - A controller that does nothing for a given
 # message (e.g. like an answer)
 # Copyright 2025 Lennart Rosam <hello@takuto.de>
 # Copyright 2025 Alexander Couzens <lynxis@fe80.eu>

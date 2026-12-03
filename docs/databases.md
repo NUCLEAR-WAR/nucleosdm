@@ -1,5 +1,5 @@
-# PyHSS - Database Notes
-PyHSS now uses Python SQLalchemy to abstract away the database component.
+# NucleoSDM - Database Notes
+NucleoSDM now uses Python SQLalchemy to abstract away the database component.
 
 Tested backends are Postgres, MySQL and sqlite but in theory any database
 supporting SQLalchemy could be used.
@@ -24,7 +24,7 @@ HSS database with `tools/migrate_5g_sqlite.py`.
 
 ## Changing the Database Schema
 
-PyHSS automatically upgrades database schemas that were created with PyHSS
+NucleoSDM automatically upgrades database schemas that were created with upstream PyHSS
 version 1.0.1 or higher, and has CI tests that ensure this keeps working with
 SQLite, MySQL and PostgreSQL. Make it work with your changes by following the
 steps below.

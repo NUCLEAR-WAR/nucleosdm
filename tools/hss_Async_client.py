@@ -11,7 +11,7 @@ import json
 import redis
 import diameter
 import time
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 #Values to change / tweak
@@ -25,7 +25,7 @@ mcc = config['hss']['MCC']                                                      
 mnc = config['hss']['MNC']                                                                      #Mobile Network Code
 transport = config['hss']['transport']                                                              #Transport Type - TCP or SCTP (SCTP Support is basic)
 
-diameter = diameter.Diameter(diameter_host, realm, 'PyHSS-client', str(mcc), str(mnc))
+diameter = diameter.Diameter(diameter_host, realm, 'NucleoSDM-client', str(mcc), str(mnc))
 
 supported_calls = ["CER", "DWR", "AIR", "ULR", "UAR", "PUR", "SAR", "MAR", "MCR", "LIR", "RIR", "CLR", "NOR", "DEP", "UDR"]
 

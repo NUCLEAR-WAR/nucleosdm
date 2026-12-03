@@ -9,7 +9,7 @@ import diameter
 import time
 import _thread
 global recv_ip
-from pyhss_config import config
+from nucleosdm_config import config
 from logtool import LogTool
 
 #Values to change / tweak
@@ -24,7 +24,7 @@ mnc = config['hss']['MNC']                                                      
 transport = config['hss']['transport']                                                              #Transport Type - TCP or SCTP (SCTP Support is basic)
 
 logTool = LogTool(config=config)
-diameter = diameter.Diameter(logTool, diameter_host, realm, 'PyHSS-client', str(mcc), str(mnc))
+diameter = diameter.Diameter(logTool, diameter_host, realm, 'NucleoSDM-client', str(mcc), str(mnc))
 sessionid = str(diameter_host) + ';' + diameter.generate_id(5) + ';1;app_gy'
 
 supported_calls = ["CER", "DWR", "AIR", "ULR", "UAR", "PUR", "SAR", "MAR", "MCR", "LIR", "RIR", "CLR", "NOR", "DEP", "UDR", "OCS-CCR", "PCRF-CCR", "ECR", "SH-PUR"]

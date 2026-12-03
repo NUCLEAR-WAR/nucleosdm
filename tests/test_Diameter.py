@@ -9,7 +9,7 @@ global log
 log= logging.getLogger("UnitTestLogger")
 import diameter as DiameterLib
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 # Diameter opens the database as a non-main service and waits for the

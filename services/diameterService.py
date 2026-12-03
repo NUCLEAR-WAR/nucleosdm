@@ -17,7 +17,7 @@ from logtool import LogTool
 from baseModels import Peer, InboundData, OutboundData
 import pydantic_core
 import traceback
-from pyhss_config import config
+from nucleosdm_config import config
 
 
 def get_localzone():
@@ -26,7 +26,7 @@ def get_localzone():
 
 class DiameterService:
     """
-    PyHSS Diameter Service
+    NucleoSDM Diameter Service
     A class for handling diameter inbounds and replies on Port 3868, via TCP.
     Functions in this class are high-performance, please edit with care. Last profiled October 6th, 2023.
     """

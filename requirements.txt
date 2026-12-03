@@ -1,5 +1,5 @@
 # Requirements marked with 'vendor-in-deb' get fetched when running
-# debian/pyhss_download_deps.sh.
+# debian/nucleosdm_download_deps.sh.
 
 aiohttp
 Flask==3.1.3

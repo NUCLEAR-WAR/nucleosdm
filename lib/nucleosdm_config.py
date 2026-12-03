@@ -15,15 +15,16 @@ config = None
 def load_config():
     global config
 
-    if "PYHSS_CONFIG" in os.environ:
-        paths = [os.environ["PYHSS_CONFIG"]]
+    config_env = next((name for name in ("NUCLEOSDM_CONFIG", "PYHSS_CONFIG") if name in os.environ), None)
+    if config_env:
+        paths = [os.environ[config_env]]
         if not os.path.exists(paths[0]):
-            print(f"ERROR: PYHSS_CONFIG is set, but file does not exist: {paths[0]}")
+            print(f"ERROR: {config_env} is set, but file does not exist: {paths[0]}")
             sys.exit(1)
     else:
         paths = [
-            "/etc/pyhss/config.yaml",
-            "/usr/share/pyhss/config.yaml",
+            "/etc/nucleosdm/config.yaml",
+            "/usr/share/nucleosdm/config.yaml",
             Path(__file__).resolve().parent.parent / "config.yaml",
         ]
 
@@ -33,7 +34,7 @@ def load_config():
                 config = yaml.safe_load(stream)
             return
 
-    print("ERROR: failed to find PyHSS config, tried these paths:")
+    print("ERROR: failed to find NucleoSDM config, tried these paths:")
     for path in paths:
         print(f" * {path}")
     sys.exit(1)

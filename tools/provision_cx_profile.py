@@ -1,6 +1,6 @@
 # Copyright 2026 PyHSS contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Explicitly provision IMS identities before registration, in the PyHSS DB."""
+"""Explicitly provision IMS identities before registration, in the NucleoSDM DB."""
 import argparse
 import json
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'lib'))
 from sqlalchemy import select
 from database import Database
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 from cx_repository import CxRepository
 from copy import deepcopy
 

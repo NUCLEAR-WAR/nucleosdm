@@ -3,25 +3,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -e
 
-# PyHSS Docker Launch Script
+# NucleoSDM Docker Launch Script
 # This script processes the configuration template and starts the specified service
 
 # Default values
-TEMPLATE_FILE="${CONFIG_TEMPLATE:-/opt/pyhss/config.yaml.template}"
-PYHSS_CONFIG="${PYHSS_CONFIG:-/opt/pyhss/config.yaml}"
+TEMPLATE_FILE="${CONFIG_TEMPLATE:-/opt/nucleosdm/config.yaml.template}"
+export NUCLEOSDM_CONFIG="${NUCLEOSDM_CONFIG:-${PYHSS_CONFIG:-/opt/nucleosdm/config.yaml}}"
 CONTAINER_ROLE="${CONTAINER_ROLE:-undefined}"
 
-echo "=== PyHSS Container Startup ==="
+echo "=== NucleoSDM Container Startup ==="
 echo "Template file: $TEMPLATE_FILE"
-echo "Config file: $PYHSS_CONFIG"
+echo "Config file: $NUCLEOSDM_CONFIG"
 
 # Generate configuration file from template
-if ! envsubst < "$TEMPLATE_FILE" > "$PYHSS_CONFIG"; then
+if ! envsubst < "$TEMPLATE_FILE" > "$NUCLEOSDM_CONFIG"; then
     echo "ERROR: Failed to generate configuration file"
     exit 1
 fi
 
-echo "Configuration file generated successfully: $PYHSS_CONFIG"
+echo "Configuration file generated successfully: $NUCLEOSDM_CONFIG"
 
 # Print some environment info for debugging
 echo ""
@@ -43,7 +43,7 @@ case "${CONTAINER_ROLE}" in
         exec python3 logService.py
         ;;
     metrics)
-        exec python3 metricsService.py
+        exec python3 metricService.py
         ;;
     api)
         exec python3 apiService.py
@@ -62,6 +62,6 @@ case "${CONTAINER_ROLE}" in
         ;;
     *)
         echo "WARN: Unknown env var value CONTAINER_ROLE '${CONTAINER_ROLE}'. Must be one of {hss,diameter,api,gsup,metrics,logs,geored,database}. Defaulting to running container CMD."
-        exec $@
+        exec "$@"
         ;;
 esac

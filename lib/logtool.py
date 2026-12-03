@@ -48,7 +48,7 @@ class LogTool:
         self.redisMessagingAsync = RedisMessagingAsync(host=self.redisHost, port=self.redisPort, useUnixSocket=self.redisUseUnixSocket, unixSocketPath=self.redisUnixSocketPath)
         self.redisMessaging = RedisMessaging(host=self.redisHost, port=self.redisPort, useUnixSocket=self.redisUseUnixSocket, unixSocketPath=self.redisUnixSocketPath)
         self.hostname = socket.gethostname()
-        self.no_timestamp = os.environ.get("PYHSS_LOG_STDOUT_NO_TIMESTAMP") == "1"
+        self.no_timestamp = os.environ.get("NUCLEOSDM_LOG_STDOUT_NO_TIMESTAMP", os.environ.get("PYHSS_LOG_STDOUT_NO_TIMESTAMP")) == "1"
 
     def logStdout(self, timestamp, level, message):
         if self.no_timestamp:
@@ -91,15 +91,15 @@ class LogTool:
     def setupFileLogger(self, loggerName: str, logFilePath: str):
         """
         Sets up and returns a file logger, given a loggerName and logFilePath. 
-        Defaults to {pyhssRootDir}/log/{logFileName} if the configured file location is not writable.
+        Defaults to {nucleosdmRootDir}/log/{logFileName} if the configured file location is not writable.
         """
         try:
             rolloverHandler = handlers.RotatingFileHandler(logFilePath, maxBytes=50000000, backupCount=5)
         except PermissionError:
             logFileName = logFilePath.split('/')[-1]
-            pyhssRootDir = os.path.abspath(os.path.join(os.getcwd(), os.pardir))
-            print(f"[LogTool] Warning - Unable to write to {logFilePath}, using {pyhssRootDir}/log/{logFileName} instead.")
-            logFilePath = f"{pyhssRootDir}/log/{logFileName}"
+            nucleosdmRootDir = os.path.abspath(os.path.join(os.getcwd(), os.pardir))
+            print(f"[LogTool] Warning - Unable to write to {logFilePath}, using {nucleosdmRootDir}/log/{logFileName} instead.")
+            logFilePath = f"{nucleosdmRootDir}/log/{logFileName}"
             rolloverHandler = handlers.RotatingFileHandler(logFilePath, maxBytes=50000000, backupCount=5)
         fileLogger = logging.getLogger(loggerName)
         print(logFilePath)

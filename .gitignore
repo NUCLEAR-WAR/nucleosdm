@@ -29,10 +29,13 @@ lib/__pycache__/milenage.cpython-36.pyc
 .gitignore
 .vscode/settings.json
 .cspell/custom-dictionary-workspace.txt
-pyhss.egg-info
+*.egg-info/
+build/
+dist/
 
 !tests/config.yaml
 tests/.pyhss*.db
+tests/.pyhss*.db-*
 .venv
 hss.db
 debian/deps

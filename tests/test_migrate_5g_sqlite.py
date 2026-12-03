@@ -1,4 +1,5 @@
 # Copyright 2026 PyHSS contributors
+# Copyright 2026 NUCLEAR-WAR and NucleoSDM contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """tools/migrate_5g_sqlite.py: pcf.db and 5g.db into the HSS database."""
 import datetime
@@ -11,8 +12,7 @@ import pytest
 from sqlalchemy import select, update
 
 from database import Base, Database
-from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 TOOL = Path(__file__).resolve().parents[1] / 'tools' / 'migrate_5g_sqlite.py'
 spec = importlib.util.spec_from_file_location('migrate_5g_sqlite', TOOL)
@@ -94,7 +94,12 @@ def sha(path):
 @pytest.fixture
 def hss(tmp_path, monkeypatch):
     monkeypatch.setitem(config['database'], 'database', str(tmp_path / 'hss.db'))
-    db = Database(LogTool(config), main_service=True)
+    # These tests exercise SQLite migration, independently of a Redis daemon.
+    class MigrationTestLog:
+        def log(self, *args, **kwargs):
+            return True
+
+    db = Database(MigrationTestLog(), main_service=True)
     yield db.engine
     db.engine.dispose()
 
@@ -114,6 +119,14 @@ def test_dry_run_writes_nothing(hss, tmp_path):
     assert report['policy_audit'] == 'not_in_source'
     with hss.connect() as c:
         assert c.execute(select(Base.metadata.tables['qos_profile'])).fetchall() == []
+
+
+def test_source_filename_with_spaces_and_uri_fragment_character(hss, tmp_path):
+    udr, pcf = make_sources(tmp_path)
+    renamed = udr.with_name('udr source #1.db')
+    udr.rename(renamed)
+    report = status(run(hss, renamed, pcf, dry_run=True))
+    assert report['udr_5g_slice'] == 'would_copy'
 
 
 def test_copy_is_exact_and_sources_unchanged(hss, tmp_path):

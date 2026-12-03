@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from sqlalchemy import select, func
 
-from pyhss_config import config
+from nucleosdm_config import config
 from test_cx_registration import lab, IMPI, IMPU, REALM, SERVER, request, result, mar, sar
 from test_cx_api_provisioning import api_client
 

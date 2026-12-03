@@ -3,13 +3,13 @@
 # (log and geored are typically not needed) are being used. Consider running
 # individual services that you actually want to have in your setup instead.
 [Unit]
-Description=PyHSS
+Description=NucleoSDM
 After=network-online.target mysql.service
-Wants=pyhss_diameter.service
-Wants=pyhss_geored.service
-Wants=pyhss_hss.service
-Wants=pyhss_log.service
-Wants=pyhss_metric.service
+Wants=nucleosdm_diameter.service
+Wants=nucleosdm_geored.service
+Wants=nucleosdm_hss.service
+Wants=nucleosdm_log.service
+Wants=nucleosdm_metric.service
 
 [Service]
 Type=oneshot

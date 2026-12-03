@@ -20,7 +20,7 @@ MAX_DEPTH = 16
 GROUPED_BASE = frozenset((260, 279, 284, 297, 413, 423, 430, 431, 434, 437, 440, 443, 445, 446, 456, 458,
                           621, 623))
 # 3GPP (vendor 10415) Grouped AVPs of Cx/Dx (TS 29.229), Sh (TS 29.329), S6a/S6d
-# (TS 29.272), Gx (TS 29.212) and Rx (TS 29.214) that PyHSS handles.
+# (TS 29.272), Gx (TS 29.212) and Rx (TS 29.214) that NucleoSDM handles.
 GROUPED_3GPP = frozenset((
     603, 612, 615, 618, 628, 632, 635, 639, 642, 647, 651,                            # Cx
     700, 708,                                                                           # Sh

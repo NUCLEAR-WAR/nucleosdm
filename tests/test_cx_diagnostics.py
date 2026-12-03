@@ -13,7 +13,7 @@ diagnostics=importlib.util.module_from_spec(spec);spec.loader.exec_module(diagno
 
 @pytest.mark.parametrize('backend',['mysql','mariadb'])
 def test_mysql_disable_flag_reaches_actual_driver(backend):
-    from pyhss_config import config
+    from nucleosdm_config import config
     import pymysql
     settings={'db_type':backend,'server':config['hss']['OriginHost'],
               'username':'test-only','password':'','database':'pyhss_test_cx','ssl_disabled':True}
@@ -72,7 +72,7 @@ def test_unknown_identity_logs_reason_and_preserves_wire_result(lab):
 
 def test_legacy_sim_aka_registration_needs_no_explicit_cx_identity_rows(lab):
     from sqlalchemy import delete
-    from pyhss_config import config
+    from nucleosdm_config import config
     d,profiles=lab;repo=d.cx.repo;ident=profiles[1][0]['ims_subscriber_id']
     with repo.engine.begin() as c:
         c.execute(delete(repo.identities).where(repo.identities.c.ims_subscriber_id==ident))
@@ -97,7 +97,7 @@ def test_legacy_sim_aka_registration_needs_no_explicit_cx_identity_rows(lab):
 @pytest.mark.parametrize('scheme',['Digest-MD5','SIP Digest','Unknown','unknown'])
 def test_wrong_scheme_for_legacy_sim_never_consumes_sqn_or_changes_registration(lab,scheme):
     from sqlalchemy import delete
-    from pyhss_config import config
+    from nucleosdm_config import config
     d,profiles=lab;repo=d.cx.repo;ident=profiles[1][0]['ims_subscriber_id']
     with repo.engine.begin() as c:
         c.execute(delete(repo.identities).where(repo.identities.c.ims_subscriber_id==ident))
@@ -196,7 +196,7 @@ def test_imsi_softphone_policy_extension_is_explicit_and_keeps_aka(lab):
 def test_cli_preserves_legacy_sim_while_enabling_imsi_softphone(lab,monkeypatch):
     import sys
     from sqlalchemy import delete
-    from pyhss_config import config
+    from nucleosdm_config import config
     d,profiles=lab;repo=d.cx.repo;ident=profiles[1][0]['ims_subscriber_id']
     with repo.engine.begin() as c:
         c.execute(delete(repo.identities).where(repo.identities.c.ims_subscriber_id==ident))

@@ -18,7 +18,7 @@ from logtool import LogTool
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy import MetaData, Table
-from pyhss_config import config
+from nucleosdm_config import config
 
 class DatabaseService:
     """

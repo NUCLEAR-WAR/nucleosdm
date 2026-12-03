@@ -1,11 +1,11 @@
 #!/usr/bin/make -f
 
-# This package uses dh_virtualenv to install package a venv with PyHSS and a
+# This package uses dh_virtualenv to install package a venv with NucleoSDM and a
 # few vendored python packages that are not available in Debian. The vendored
-# packages get downloaded with debian/pyhss_download_deps.sh first, so they can
+# packages get downloaded with debian/nucleosdm_download_deps.sh first, so they can
 # be part of the source package before performing the actual build offline.
 ifeq ("$(wildcard debian/deps)","")
-$(error debian/deps is missing, run debian/pyhss_download_deps.sh first)
+$(error debian/deps is missing, run debian/nucleosdm_download_deps.sh first)
 endif
 
 export PIP_NO_INDEX=1
@@ -20,14 +20,14 @@ override_dh_virtualenv:
 # In order to be able to use debian-packaged dependencies, we cannot have exact
 # version requirements
 	sed 's/==.*//g' requirements.txt >requirements-without-versions.txt
-# Install pyhss and all vendored dependencies into a venv
+# Install nucleosdm and all vendored dependencies into a venv
 	dh_virtualenv \
 		--builtin-venv \
 		--python python3 \
 		--requirements=requirements-without-versions.txt \
 		--use-system-packages
 # Save space in the binary package by uninstalling build-time depends
-	debian/pyhss/opt/venvs/pyhss/bin/python \
+	debian/nucleosdm/opt/venvs/nucleosdm/bin/python \
 		-m pip \
 		uninstall \
 		--yes \
@@ -37,7 +37,7 @@ override_dh_virtualenv:
 		vcs-versioning \
 		wheel
 # Run testsuite
-	( . debian/pyhss/opt/venvs/pyhss/bin/activate && \
+	( . debian/nucleosdm/opt/venvs/nucleosdm/bin/activate && \
 	  python3 -m pytest -xvv -m "not skip_packaging")
 # Clean up
 	rm requirements-without-versions.txt

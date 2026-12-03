@@ -12,7 +12,7 @@ import sqlglot
 from conftest import wait_for_tcp_port
 from database import Database
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 top_dir = Path(Path(__file__) / "../..").resolve()
 mariadb_port = 33061

@@ -1,8 +1,8 @@
-## PyHSS Monitoring
+## NucleoSDM Monitoring
 
 **Note** All the stats currently exposed via Redis are available via Prometheus as well, if you're building from scratch this would be the better way.
 
-PyHSS's statistics & monitoring rely on [Redis](https://redis.io/).
+NucleoSDM's statistics & monitoring rely on [Redis](https://redis.io/).
 
 ### Viewing Diameter Peers
 You can view all the current Diameter peers by running the ``view_stats.py`` tool, which will list all active and inactive Diameter peers connected / connected then disconnected from the system.
@@ -44,6 +44,6 @@ prometheus:
 
 Add the endpoint to Prometheus
 
-A grafana dashboard template is provided [Grafana_PyHSS.json](../tools/Grafana_PyHSS.json)
+A grafana dashboard template is provided [Grafana_NucleoSDM.json](../tools/Grafana_NucleoSDM.json)
 
 

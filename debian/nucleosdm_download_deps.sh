@@ -3,9 +3,9 @@
 # and vendor them in "debian/deps", so we can build the debian package offline.
 # Copyright 2026 sysmocom - s.f.m.c. GmbH <info@sysmocom.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-PYHSS_DIR="$(realpath "$(dirname "$0")/..")"
+NUCLEOSDM_DIR="$(realpath "$(dirname "$0")/..")"
 REQ_TXT=debian/deps/requirements.txt
-cd "$PYHSS_DIR"
+cd "$NUCLEOSDM_DIR"
 
 if [ -e debian/deps ]; then
 	echo "ERROR: debian/deps exists already!"

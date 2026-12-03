@@ -8,7 +8,7 @@ from sqlalchemy import select,func
 from cx_provisioning import CxProvisioning,ProvisioningConflict
 from database import AUC,SUBSCRIBER,IMS_SUBSCRIBER
 from test_cx_registration import lab,REALM,digits,NullLog,NullRedis,mar,sar,result,request
-from pyhss_config import config
+from nucleosdm_config import config
 
 def bundle(d,mode='sip_digest'):
     imsi=digits(15);number=digits(11)

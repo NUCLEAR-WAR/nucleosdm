@@ -1,7 +1,7 @@
 services:
 
-  pyhss_api:
-    image: ghcr.io/nickvsnetworking/pyhss/pyhss:development
+  nucleosdm_api:
+    image: ${NUCLEOSDM_IMAGE:-nucleosdm:local}
     build:
       context: ../
       dockerfile: docker/Dockerfile
@@ -9,11 +9,11 @@ services:
         - ../docker/.env
     environment:
       CONTAINER_ROLE: "api"
-    container_name: "pyhss_api"
+    container_name: "nucleosdm_api"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - pyhss_sqlite:/var/lib/pyhss
+      - nucleosdm_sqlite:/var/lib/nucleosdm
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/oam/ping"]
       interval: 10s
@@ -23,20 +23,20 @@ services:
       start_interval: 0.1s
     stop_grace_period: 1s
     depends_on:
-      pyhss_hss:
+      nucleosdm_hss:
         condition: service_started
 
-  pyhss_diameter:
-    image: ghcr.io/nickvsnetworking/pyhss/pyhss:development
+  nucleosdm_diameter:
+    image: ${NUCLEOSDM_IMAGE:-nucleosdm:local}
     env_file:
         - ../docker/.env
     environment:
       CONTAINER_ROLE: "diameter"
-    container_name: "pyhss_diameter"
+    container_name: "nucleosdm_diameter"
     ports:
       - "127.0.0.1:3868:3868"
     volumes:
-      - pyhss_sqlite:/var/lib/pyhss
+      - nucleosdm_sqlite:/var/lib/nucleosdm
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "3868"]
       interval: 10s
@@ -46,34 +46,34 @@ services:
       start_interval: 0.1s
     stop_grace_period: 1s
     depends_on:
-      pyhss_api:
+      nucleosdm_api:
         condition: service_healthy
 
-  pyhss_hss:
-    image: ghcr.io/nickvsnetworking/pyhss/pyhss:development
+  nucleosdm_hss:
+    image: ${NUCLEOSDM_IMAGE:-nucleosdm:local}
     env_file:
         - ../docker/.env
     environment:
       CONTAINER_ROLE: "hss"
-    container_name: "pyhss_hss"
+    container_name: "nucleosdm_hss"
     volumes:
-      - pyhss_sqlite:/var/lib/pyhss
+      - nucleosdm_sqlite:/var/lib/nucleosdm
     stop_grace_period: 1s
     depends_on:
       redis:
         condition: service_healthy
 
-  pyhss_gsup:
-    image: ghcr.io/nickvsnetworking/pyhss/pyhss:development
+  nucleosdm_gsup:
+    image: ${NUCLEOSDM_IMAGE:-nucleosdm:local}
     env_file:
         - ../docker/.env
-    container_name: "pyhss_gsup"
+    container_name: "nucleosdm_gsup"
     environment:
       CONTAINER_ROLE: "gsup"
     ports:
       - "127.0.0.1:4222:4222"
     volumes:
-      - pyhss_sqlite:/var/lib/pyhss
+      - nucleosdm_sqlite:/var/lib/nucleosdm
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "4222"]
       interval: 10s
@@ -83,7 +83,7 @@ services:
       start_interval: 0.1s
     stop_grace_period: 1s
     depends_on:
-      pyhss_hss:
+      nucleosdm_hss:
         condition: service_started
 
   redis:
@@ -104,4 +104,6 @@ services:
 
 volumes:
   redis_data:
-  pyhss_sqlite:
+    name: ${NUCLEOSDM_REDIS_VOLUME:-nucleosdm_redis_data}
+  nucleosdm_sqlite:
+    name: ${NUCLEOSDM_SQLITE_VOLUME:-nucleosdm_sqlite}

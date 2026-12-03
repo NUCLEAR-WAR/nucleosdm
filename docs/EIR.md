@@ -3,7 +3,7 @@
 
 ## Operating Modes
 
-The Equipment Identity Register built into PyHSS supports matching in one of two modes, set by **regex_mode**.
+The Equipment Identity Register built into NucleoSDM supports matching in one of two modes, set by **regex_mode**.
 
 In **Exact Mode** (``regex_mode: 0``) matches are based on an exact matching IMEI, and matching the IMSI if set (If IMSI is set to nothing (''), then only the IMEI is evaluated).
 

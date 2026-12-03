@@ -23,7 +23,7 @@ import re
 from baseModels import Peer, OutboundData
 import pydantic_core
 import xml.etree.ElementTree as ET
-from pyhss_config import config
+from nucleosdm_config import config
 from rat import SubscriberRATRestriction, RAT
 
 
@@ -34,7 +34,7 @@ class Diameter:
         logTool,
         originHost: str = None,
         originRealm: str = None,
-        productName: str = "PyHSS",
+        productName: str = "NucleoSDM",
         mcc: str = None,
         mnc: str = None,
         redisMessaging=None,
@@ -4491,7 +4491,7 @@ class Diameter:
         #Username (IMSI)
         avp += self.generate_avp(1, 40, self.string_to_hex(imsi))                                             #Username (IMSI)
         #LCS-EPS-Client-Name
-        LCS_EPS_Client_Name = self.generate_vendor_avp(1238, "c0", 10415, str(binascii.hexlify(b'PyHSS GMLC'),'ascii'))    #LCS Name String
+        LCS_EPS_Client_Name = self.generate_vendor_avp(1238, "c0", 10415, str(binascii.hexlify(b'NucleoSDM GMLC'),'ascii'))    #LCS Name String
         LCS_EPS_Client_Name += self.generate_vendor_avp(1237, "c0", 10415, "00000002")     #LCS Format Indicator
         avp += self.generate_vendor_avp(2501, "c0", 10415, LCS_EPS_Client_Name)
         #LCS-Client-Type (Emergency Services)

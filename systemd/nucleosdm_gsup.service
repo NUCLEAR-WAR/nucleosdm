@@ -1,0 +1,17 @@
+# Optional GSUP message handler for interacting with 2G/3G Osmocom components.
+[Unit]
+Description=NucleoSDM GSUP Service
+PartOf=nucleosdm.service
+Requires=nucleosdm_hss.service
+After=nucleosdm_hss.service
+
+[Service]
+Environment="PYTHONUNBUFFERED=1"
+Environment="NUCLEOSDM_LOG_STDOUT_NO_TIMESTAMP=1"
+User=root
+WorkingDirectory=/etc/nucleosdm/services/
+ExecStart=python3 gsupService.py
+Restart=always
+
+[Install]
+WantedBy=nucleosdm.service

@@ -18,6 +18,6 @@ Note: When creating objects you do not need to set the ID field, for example whe
 
 For an example of using the API checkout `test_API.py` which contains examples of working with the RESTful API in Python using the *requests* library.
 
-From the API we can also do some funky things like seeing the Diameter peers connected to PyHSS, and manually triggering inserting Charging Rules to an Active Subscriber on the PyHSS PCRF.
+From the API we can also do some funky things like seeing the Diameter peers connected to NucleoSDM, and manually triggering inserting Charging Rules to an Active Subscriber on the NucleoSDM PCRF.
 
-An example systemd file is included in `systemd/pyhss_api.service` to run this as a service.
+An example systemd file is included in `systemd/nucleosdm_api.service` to run this as a service.

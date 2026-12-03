@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'lib'))
 from sqlalchemy import create_engine,inspect,select,text
 from sqlalchemy.exc import SQLAlchemyError
 from database import database_connection_settings
-from pyhss_config import config
+from nucleosdm_config import config
 from cx_repository import CxRepository,CxError,private_key
 import jinja2
 import xml.etree.ElementTree as ET

@@ -16,7 +16,7 @@ hss:
   OriginRealm: "epc.mnc001.mcc001.3gppnetwork.org"
 
   #Value to populate as the Product name in Diameter responses
-  ProductName: "pyHSS"
+  ProductName: "NucleoSDM"
 
   #Name of the Site, shown in API
   site_name: ""
@@ -151,26 +151,26 @@ eir:
   store_offnet_imsi: False  # Whether or not to store an IMEI / IMSI pair that doesn't exist in the AUC
   simSwapNotification: False # If the IMEI for a stored IMSI/IMEI combo changes, notify the webhook endpoint
   # Define an optional TAC csv file path
-  #tac_database_csv: '/etc/pyhss/tac_database.csv'
+  #tac_database_csv: '/etc/nucleosdm/tac_database.csv'
 
 logging:
   level: INFO
   logfiles:
-    # PyHSS logs can be viewed with journalctl when using the systemd services
+    # NucleoSDM logs can be viewed with journalctl when using the systemd services
     # or "docker compose logs" when using docker. While this should be enough
-    # for most use cases, it is also possible to start the separate PyHSS
+    # for most use cases, it is also possible to start the separate NucleoSDM
     # logService that then logs to the files listed below.
-    hss_logging_file: /var/log/pyhss_hss.log
-    diameter_logging_file: /var/log/pyhss_diameter.log
-    geored_logging_file: /var/log/pyhss_geored.log
-    metric_logging_file: /var/log/pyhss_metrics.log
+    hss_logging_file: /var/log/nucleosdm_hss.log
+    diameter_logging_file: /var/log/nucleosdm_diameter.log
+    geored_logging_file: /var/log/nucleosdm_geored.log
+    metric_logging_file: /var/log/nucleosdm_metrics.log
   sqlalchemy_sql_echo: False
   sqlalchemy_pool_recycle: 15
   sqlalchemy_pool_size: 30
   sqlalchemy_max_overflow: 0
 
 ## Database Parameters
-# PyHSS supports multiple database types. The default is SQLite, suitable for
+# NucleoSDM supports multiple database types. The default is SQLite, suitable for
 # development and small scale deployments. For big scale deployments, consider
 # using MySQL or PostgreSQL instead (see below).
 database:
@@ -207,11 +207,11 @@ ocs:
 geored:
   enabled: False
   sync_actions: ['HSS', 'IMS', 'PCRF', 'EIR']    #What event actions should be synced
-  endpoints:                         #List of PyHSS API Endpoints to update
+  endpoints:                         #List of NucleoSDM API Endpoints to update
     - 'http://hss01.mnc001.mcc001.3gppnetwork.org:8080'
     - 'http://hss02.mnc001.mcc001.3gppnetwork.org:8080'
 
-#Redis is required to run PyHSS. An instance running on a local network is recommended for production.
+#Redis is required to run NucleoSDM. An instance running on a local network is recommended for production.
 redis:
   # Which connection type to attempt. Valid options are: tcp, unix, sentinel
   # tcp - Connection via a standard TCP socket to a given host and port.
@@ -222,10 +222,10 @@ redis:
   host: localhost
   port: 6379
   # Redis AUTH. The queues carry Diameter messages; set a password (or a file
-  # holding it) when Redis is reachable by others. Also PYHSS_REDIS_PASSWORD.
+  # holding it) when Redis is reachable by others. Also NUCLEOSDM_REDIS_PASSWORD.
   #username: pyhss
   #password: ""
-  #password_file: /etc/pyhss/redis.password
+  #password_file: /etc/nucleosdm/redis.password
 
 influxdb:
   enabled: False

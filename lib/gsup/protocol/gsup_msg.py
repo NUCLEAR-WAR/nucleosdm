@@ -1,4 +1,4 @@
-# PyHSS GSUP Message Builder - A factory class to create new GSUP Messages
+# NucleoSDM GSUP Message Builder - A factory class to create new GSUP Messages
 # Copyright 2025-2026 Lennart Rosam <hello@takuto.de>
 # Copyright 2025-2026 Alexander Couzens <lynxis@fe80.eu>
 # SPDX-License-Identifier: AGPL-3.0-or-later

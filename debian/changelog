@@ -1,3 +1,11 @@
+nucleosdm (1.0.0~rc1) UNRELEASED; urgency=medium
+
+  * Establish NucleoSDM from NUCLEAR-WAR/pyhss devel e824807.
+  * Preserve historical authorship, licenses, database layouts and protocol behavior.
+  * Rename packaging, service units and container deployment; document migration.
+
+ -- NUCLEAR-WAR <abdo838@hotmail.com>  Thu, 03 Dec 2026 23:00:00 +0100
+
 pyhss (2.0.0) unstable; urgency=medium
 
   [ Dragos Vingarzan ]

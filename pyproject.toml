@@ -1,37 +1,46 @@
 [build-system]
-requires = ["setuptools", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pyhss"
+name = "nucleosdm"
+description = "Subscriber data management and Diameter services for mobile and IMS networks"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
 dynamic = ["version"]
 requires-python = ">=3.11"
 
+[project.urls]
+Homepage = "https://github.com/NUCLEAR-WAR/nucleosdm"
+Repository = "https://github.com/NUCLEAR-WAR/nucleosdm"
+Issues = "https://github.com/NUCLEAR-WAR/nucleosdm/issues"
+
 [project.scripts]
-pyhss_api = "pyhss.services.apiService:main"
-pyhss_database = "pyhss.services.databaseService:main"
-pyhss_diameter = "pyhss.services.diameterService:main"
-pyhss_geored = "pyhss.services.georedService:main"
-pyhss_gsup = "pyhss.services.gsupService:main"
-pyhss_hss = "pyhss.services.hssService:main"
-pyhss_log = "pyhss.services.logService:main"
-pyhss_metric = "pyhss.services.metricService:main"
+nucleosdm_api = "nucleosdm.services.apiService:main"
+nucleosdm_database = "nucleosdm.services.databaseService:main"
+nucleosdm_diameter = "nucleosdm.services.diameterService:main"
+nucleosdm_geored = "nucleosdm.services.georedService:main"
+nucleosdm_gsup = "nucleosdm.services.gsupService:main"
+nucleosdm_hss = "nucleosdm.services.hssService:main"
+nucleosdm_log = "nucleosdm.services.logService:main"
+nucleosdm_metric = "nucleosdm.services.metricService:main"
 
 [tool.setuptools]
 packages = [
-	"pyhss.lib",
-	"pyhss.lib.gsup",
-	"pyhss.lib.gsup.controller",
-	"pyhss.lib.gsup.protocol",
-	"pyhss.services",
-	"pyhss.tools",
+	"nucleosdm.lib",
+	"nucleosdm.lib.gsup",
+	"nucleosdm.lib.gsup.controller",
+	"nucleosdm.lib.gsup.protocol",
+	"nucleosdm.services",
+	"nucleosdm.tools",
 ]
 
 [tool.setuptools.dynamic]
-version = {attr = "pyhss.lib.version.pyhss_version"}
+version = {attr = "nucleosdm.lib.version.__version__"}
 
 [tool.setuptools.package-dir]
-pyhss = ""
+nucleosdm = ""
 
 [tool.setuptools.package-data]
 "*" = ["*.asn1"]
@@ -41,7 +50,7 @@ addopts = "--tb=native"
 log_level = "DEBUG"
 pythonpath = "lib"
 env = [
-	"PYHSS_CONFIG=tests/config.yaml"
+	"NUCLEOSDM_CONFIG=tests/config.yaml"
 ]
 filterwarnings = [
 	# Warning appears inside SQLAlchemy code, also might not make sense:
@@ -66,7 +75,7 @@ include = [
 	"lib/databaseSchema.py",
 	"lib/gsup/controller/ss.py",
 	"lib/gsup/protocol/gsup_msg.py",
-	"lib/pyhss_config.py",
+	"lib/nucleosdm_config.py",
 	"lib/version.py",
 	"tests/test_database_upgrade_mariadb.py",
 	"tests/test_database_upgrade_postgresql.py",

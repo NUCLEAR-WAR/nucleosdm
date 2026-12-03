@@ -1,18 +1,20 @@
-name: Docker Image CI
+name: Docker image build
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [main, devel]
   pull_request:
-    branches: [ "master" ]
+    branches: [main, devel]
+
+permissions:
+  contents: read
 
 jobs:
-
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v7
-    - name: Build the Docker image
-      run:  docker build . --file docker/Dockerfile --tag pyhss-imagebuild-test:$(date +%s)
+      - uses: actions/checkout@v7
+      - name: Build NucleoSDM image
+        run: docker build . --file docker/Dockerfile --tag nucleosdm:ci
+      - name: Validate Compose deployment
+        run: docker compose --file docker/docker-compose.yaml config --quiet

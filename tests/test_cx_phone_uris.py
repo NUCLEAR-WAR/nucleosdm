@@ -5,7 +5,7 @@ import pytest
 from cx_provisioning import CxProvisioning
 from test_cx_api_provisioning import bundle,totals,associated_publics
 from test_cx_registration import lab,REALM,digits,request,result,mar,sar,SERVER
-from pyhss_config import config
+from nucleosdm_config import config
 
 @pytest.mark.parametrize('form,reason',[
     ('local_no_context','requires phone-context'),

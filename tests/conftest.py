@@ -11,12 +11,12 @@ from pathlib import Path
 
 from database import Database, APN, AUC, SUBSCRIBER
 from logtool import LogTool
-from pyhss_config import config
+from nucleosdm_config import config
 
 top_dir = Path(Path(__file__) / "../..").resolve()
 pyhss_env = {
     "PATH": os.environ["PATH"],
-    "PYHSS_CONFIG": os.environ["PYHSS_CONFIG"],
+    "NUCLEOSDM_CONFIG": os.environ["NUCLEOSDM_CONFIG"],
     "PYTHONPATH": os.path.join(top_dir, "lib"),
     "PYTHONUNBUFFERED": "1",
 }
