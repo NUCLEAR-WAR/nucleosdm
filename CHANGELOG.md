@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Diameter decoder: the Vendor-Id of an AVP is read whenever the 'V' flag is set, also together with the 'P' flag (RFC 6733 4.1); before, only the flag bytes `c0` and `80` were recognised. String and octet AVPs such as User-Name, Public-Identity, Server-Name and User-Data are never decoded as Grouped, whatever their content looks like.
 - Cx: a Server-Assignment-Request that names a SIP Digest lookup name instead of the private identity is answered with `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` also when the lookup name is derived from the public identity and not stored as an alias. `tools/diagnose_cx.py` reports such a name as `digest_lookup_alias` with its authentication identity.
 - Cx: a private identity that is not provisioned is answered with `DIAMETER_ERROR_USER_UNKNOWN` again, also when the public identity of the request exists; `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` is kept for identities that exist and belong to different users (3GPP TS 29.228 6.1.1.1).
 - Cx: a subscriber whose only registration record is the legacy one (S-CSCF name and timestamp, no Cx state yet) was reported as registered with every private identity of the registration set. Exactly one is named now, so PPR and RTR are no longer offered for identities that never registered.

@@ -485,6 +485,16 @@ class Diameter:
         return ((n + multiple - 1) // multiple) * multiple
 
 
+    # AVPs whose value is a string or opaque octets and can therefore look like
+    # an encoded AVP by chance. They are never decoded as Grouped.
+    NEVER_GROUPED_BASE = frozenset((1, 263, 264, 283, 293, 296))
+    NEVER_GROUPED_3GPP = frozenset((600, 601, 602, 606, 608, 609, 610, 611, 617, 625, 626, 634, 640, 641, 702))
+
+    def neverGrouped(self, avp) -> bool:
+        vendor = avp.get('vendor_id') or 0
+        code = avp.get('avp_code')
+        return (vendor == 0 and code in self.NEVER_GROUPED_BASE) or (vendor == 10415 and code in self.NEVER_GROUPED_3GPP)
+
     def validateSingleAvp(self, data) -> bool:
         """
         Attempts to validate a single hex string diameter AVP as being an AVP.
@@ -495,7 +505,10 @@ class Diameter:
             avpFlags = data[8:10]
             # The next 3 bytes contain the AVP Length
             avpLength = int(data[10:16], 16)
-            if avpFlags not in ['80', '40', '20', '00', 'c0']:
+            # Only the V, M and P bits are defined; reserved bits are zero (RFC 6733 4.1).
+            if int(avpFlags, 16) & 0x1f:
+                return False
+            if avpLength < 8:
                 return False
             if int(len(data[16:]) / 2) < ((avpLength - 8)):
                 return False
@@ -648,14 +661,14 @@ class Diameter:
                 avpPayloadLength = int((avp_vars['avp_length'])*2)
 
                 # Work out our vendor id and add the payload itself (misc_data)
-                if avp_vars['avp_flags'] == 'c0' or avp_vars['avp_flags'] == '80':
+                if int(avp_vars['avp_flags'], 16) & 0x80:  # 'V' bit, whatever the M and P bits are (RFC 6733 4.1)
                     avp_vars['vendor_id'] = int(data[16:24], 16)
                     avp_vars['misc_data'] = data[24:avpPayloadLength]
                 else:
                     avp_vars['vendor_id'] = ''
                     avp_vars['misc_data'] = data[16:avpPayloadLength]
 
-                payloadContainsSubAvps = self.validateSingleAvp(avp_vars['misc_data'])
+                payloadContainsSubAvps = self.validateSingleAvp(avp_vars['misc_data']) and not self.neverGrouped(avp_vars)
                 if payloadContainsSubAvps:
                     # If the payload contains sub or grouped AVPs, append misc_data to the subAvpUnprocessedStack to start working through one or more subavp
                     subAvpUnprocessedStack.append(avp_vars["misc_data"])
@@ -686,14 +699,14 @@ class Diameter:
                     sub_avp['avp_length'] = int(sub_avp_data[10:16], 16)
                     sub_avpPayloadLength = int((sub_avp['avp_length'])*2)
 
-                    if sub_avp['avp_flags'] == 'c0' or sub_avp['avp_flags'] == '80':
+                    if int(sub_avp['avp_flags'], 16) & 0x80:
                         sub_avp['vendor_id'] = int(sub_avp_data[16:24], 16)
                         sub_avp['misc_data'] = sub_avp_data[24:sub_avpPayloadLength]
                     else:
                         sub_avp['vendor_id'] = ''
                         sub_avp['misc_data'] = sub_avp_data[16:sub_avpPayloadLength]
 
-                    containsSubAvps = self.validateSingleAvp(sub_avp["misc_data"])
+                    containsSubAvps = self.validateSingleAvp(sub_avp["misc_data"]) and not self.neverGrouped(sub_avp)
                     if containsSubAvps:
                         subAvpUnprocessedStack.append(sub_avp["misc_data"])
                         sub_avp["misc_data"] = ''
