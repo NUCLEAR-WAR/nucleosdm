@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stage 11: source integration contracts, no DB or network mutation."""
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

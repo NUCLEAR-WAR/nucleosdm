@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Strict Cx outbound response matching. No database side effects."""
 
 CX_APPLICATION_ID = 16777216

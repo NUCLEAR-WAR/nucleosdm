@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 import sys,copy
 from contextlib import contextmanager
 sys.path.insert(0,'/mnt/data/rtr_fix_work/pyhss-devel/lib')

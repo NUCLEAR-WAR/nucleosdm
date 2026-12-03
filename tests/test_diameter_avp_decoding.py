@@ -1,3 +1,4 @@
+# Copyright 2026 PyHSS contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """AVP decoding: vendor flag with other flag bits, and string AVPs that look like AVPs."""
 from test_cx_registration import lab

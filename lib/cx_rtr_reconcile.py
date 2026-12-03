@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Post-RTA HSS cleanup for a selected Cx registration scope.
 
 Only a correlated successful RTA can invoke this operation. All writes occur

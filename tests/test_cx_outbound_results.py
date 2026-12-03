@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 from lib.cx_outbound_results import evaluate_answer
 
 

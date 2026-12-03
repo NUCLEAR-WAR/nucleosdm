@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Resolve the assigned S-CSCF to an existing connected Diameter peer.
 
 No configured paths, addresses or domains are embedded in this module.

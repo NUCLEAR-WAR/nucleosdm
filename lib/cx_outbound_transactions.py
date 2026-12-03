@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Correlated Cx request/answer transport, without registration-state side effects.
 
 This polls the existing inbound diagnostic list. It MUST NOT be used as proof

@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 from pathlib import Path
 import ast
 ROOT=Path(__file__).resolve().parents[2]

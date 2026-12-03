@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Fail-closed Cx RTA/PPA result evaluation (RFC 6733 AVP framing).
 
 This module never changes subscriber state. It requires a previously correlated

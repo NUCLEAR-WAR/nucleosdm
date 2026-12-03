@@ -1,3 +1,5 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Guard the shared Redis namespace used by API and DiameterService."""
 from pathlib import Path
 import ast

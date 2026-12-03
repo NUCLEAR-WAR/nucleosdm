@@ -1,3 +1,4 @@
+# Copyright 2026 PyHSS contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """S-CSCF name comparison and SAR AVPs without M-bit."""
 import pytest

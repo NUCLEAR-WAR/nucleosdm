@@ -1,9 +1,11 @@
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stage 11 source-level regression guards. Run: pytest -q tests/test_stage11_contract.py"""
 from pathlib import Path
 import ast
 import os
 
-ROOT = Path(os.environ.get('PYHSS_SOURCE_ROOT', Path(__file__).resolve().parents[2]))
+ROOT = Path(os.environ.get('PYHSS_SOURCE_ROOT', Path(__file__).resolve().parents[1]))
 SOURCE = ROOT / 'lib' / 'cx_repository.py'
 
 def source():

@@ -1,3 +1,4 @@
+# Copyright 2026 PyHSS contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """One number on a SIM (AKA) and on a SIP client (SIP Digest): separate credentials."""
 import hashlib

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 PyHSS contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Read-only ownership audit for explicit Cx profiles and legacy fallback."""
 import sys
 from pathlib import Path
