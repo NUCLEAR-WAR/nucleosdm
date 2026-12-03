@@ -1422,7 +1422,8 @@ class Database:
         session = Session()
         obj_type_str = str(obj_type.__table__.name).upper()
         self.logTool.log(service='Database', level='debug', message=f"obj_type_str is {obj_type_str}", redisClient=self.redisMessaging)
-        filter_input = eval(obj_type_str + "." + obj_type_str.lower() + "_id==obj_id")
+        # The primary key column is named <table>_id; no eval of built strings.
+        filter_input = getattr(obj_type, obj_type_str.lower() + "_id") == obj_id
         try:
             obj = session.query(obj_type).filter(filter_input).one()
             for key, value in json_data.items():

@@ -13,15 +13,17 @@ class RedisMessagingAsync:
     """
 
     def __init__(self, host: str='localhost', port: int=6379, useUnixSocket: bool=False, unixSocketPath: str='/var/run/redis/redis-server.sock'):
+        from messaging import redis_auth
+        auth = redis_auth()
         if useUnixSocket:
-            self.redisClient = redis.Redis(unix_socket_path=unixSocketPath)
+            self.redisClient = redis.Redis(unix_socket_path=unixSocketPath, **auth)
         else:
             from pyhss_config import config
             policy=config.get('redis',{}).get('discovery')
-            if policy is None:self.redisClient = redis.Redis(host=host, port=port)
+            if policy is None:self.redisClient = redis.Redis(host=host, port=port, **auth)
             else:
                 from service_discovery import redis_connection_class,hostname
-                pool=redis.ConnectionPool(connection_class=redis_connection_class(True),discovery_policy=policy,host=hostname(policy['domain']),port=0)
+                pool=redis.ConnectionPool(connection_class=redis_connection_class(True),discovery_policy=policy,host=hostname(policy['domain']),port=0,**auth)
                 self.redisClient=redis.Redis(connection_pool=pool)
         pass
 

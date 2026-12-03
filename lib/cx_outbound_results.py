@@ -7,6 +7,22 @@ answer and checks the mandatory Result-Code or Experimental-Result AVPs.
 """
 from cx_outbound_correlation import matches_answer
 
+DIAMETER_LIMITED_SUCCESS = 2002
+
+
+def emergency_pairs(value):
+    """Identity-with-Emergency-Registration (TS 29.229 6.3.57): the
+    User-Name / Public-Identity pair."""
+    private = public = None
+    for code, vendor, data in _avps(value):
+        if code == 1 and vendor == 0:
+            private = data.decode('utf-8')
+        elif code == 601 and vendor == 10415:
+            public = data.decode('utf-8')
+    if not private or not public:
+        raise ValueError('Incomplete Identity-with-Emergency-Registration')
+    return private, public
+
 
 def _avps(raw):
     offset = 0
@@ -34,7 +50,11 @@ def evaluate_answer(request_hex, answer_hex, operation):
     try:
         result_codes = []
         experimental = []
+        emergency = []
         for code, vendor, value in _avps(raw[20:]):
+            if code == 651 and vendor == 10415:
+                emergency.append(emergency_pairs(value))
+                continue
             if code == 268 and vendor == 0:
                 if len(value) != 4:
                     raise ValueError('Malformed Result-Code')
@@ -55,8 +75,16 @@ def evaluate_answer(request_hex, answer_hex, operation):
             raise ValueError('Missing or ambiguous Diameter result')
         if result_codes:
             code = result_codes[0]
-            return {'status': 'success' if code == 2001 else 'diameter_error',
-                    'operation': operation, 'result_code': code}
+            # TS 29.228 6.2.1.1: an RTA with DIAMETER_LIMITED_SUCCESS (part of
+            # the identities is emergency registered) or DIAMETER_UNABLE_TO_COMPLY
+            # (all of them) lists the identities that stay registered.
+            status = ('success' if code == 2001 else
+                      'limited_success' if code == DIAMETER_LIMITED_SUCCESS and operation == 'RTR' else
+                      'diameter_error')
+            result = {'status': status, 'operation': operation, 'result_code': code}
+            if emergency:
+                result['emergency_registrations'] = [list(pair) for pair in emergency]
+            return result
         vendor, code = experimental[0]
         return {'status': 'diameter_error', 'operation': operation,
                 'experimental_vendor_id': vendor, 'experimental_result_code': code}

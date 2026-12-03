@@ -36,7 +36,7 @@ from pyhss_config import config
 
 siteName = config.get("hss", {}).get("site_name", "")
 originHostname = socket.gethostname()
-lockProvisioning = config.get('hss', {}).get('lock_provisioning', False)
+lockProvisioning = config.get('hss', {}).get('lock_provisioning', True)
 provisioningKey = config.get('hss', {}).get('provisioning_key', '')
 mnc = config.get('hss', {}).get('MNC', '999')
 mcc = config.get('hss', {}).get('MCC', '999')
@@ -71,6 +71,9 @@ from cx_repository import CxError
 cxProvisioning = CxProvisioning(databaseClient,config)
 
 apiService = Flask(__name__)
+if lockProvisioning and str(config.get('hss', {}).get('provisioning_key', '') or '') in ('', 'changeThisKeyInProduction'):
+    # Locked with no usable key: every protected request is refused (401).
+    logTool.log(service='API', level='error', message='[API] hss.lock_provisioning is on but hss.provisioning_key is empty or the example value; all protected requests are refused until a key is set', redisClient=redisMessaging)
 
 @apiService.route("/")
 def PyHSS_API_redirect_to_docs():
@@ -271,9 +274,18 @@ def no_auth_required(f):
 
 openReads = config.get('api', {}).get('open_reads', False)
 
+# Example values of earlier configurations; never accepted as a key.
+DEFAULT_PROVISIONING_KEYS = frozenset(('changeThisKeyInProduction',))
+
+
+def provisioning_key_configured():
+    expected = str(config.get('hss', {}).get('provisioning_key', '') or '')
+    return bool(expected) and expected not in DEFAULT_PROVISIONING_KEYS
+
+
 def provisioning_key_valid(presented):
     expected = str(config.get('hss', {}).get('provisioning_key', '') or '')
-    if not expected or not isinstance(presented, str):
+    if not expected or expected in DEFAULT_PROVISIONING_KEYS or not isinstance(presented, str):
         return False
     return hmac.compare_digest(presented.encode('utf-8'), expected.encode('utf-8'))
 
@@ -332,25 +344,27 @@ def handle_exception(e):
         return {'result':'Failed','reason':str(e)},409
     if isinstance(e,LookupError) or (isinstance(e,CxError) and e.code==5001):
         return {'result':'Failed','reason':'IMS subscriber not found'},404
-    if isinstance(e, sqlalchemy.exc.SQLAlchemyError):
-        response_json['reason'] = f'A database integrity error occurred: {e}'
+    # Database errors carry SQL, table and column names and values: they go to
+    # the log with an error ID, the caller gets the ID only.
+    error_id = uuid.uuid4().hex[:12]
+    if isinstance(e, sqlalchemy.exc.IntegrityError) or (isinstance(e, ValueError) and "IntegrityError" in str(e)):
+        logTool.log(service='API', level='error', message=f"[API] error_id={error_id} database integrity error: {e}", redisClient=redisMessaging)
+        response_json.update(reason='The request conflicts with existing data (database integrity)', error_id=error_id)
         return response_json, 400
+    if isinstance(e, sqlalchemy.exc.SQLAlchemyError) or (isinstance(e, ValueError) and "OperationalError" in str(e)):
+        logTool.log(service='API', level='error', message=f"[API] error_id={error_id} database error: {e}", redisClient=redisMessaging)
+        response_json.update(reason='Database error', error_id=error_id)
+        return response_json, 500
     elif isinstance(e, ValueError):
         error_message = str(e)
-        if "OperationalError" in error_message:
-            response_json['reason'] = f'A database operational error occurred: {e}'
-            return response_json, 400
-        if "IntegrityError" in error_message:
-            response_json['reason'] = f'A database integrity error occurred: {e}'
-            return response_json, 400
         if "CSV file does not exist" in error_message:
             response_json['reason'] = f'EIR CSV file is not defined / does not exist'
             return response_json, 410
         response_json['reason'] = error_message
         return response_json,400
     else:
-        response_json['reason'] = f'An internal server error occurred: {e}'
-        logTool.log(service='API', level='error', message=f"[API] Additional Error Information: {traceback.format_exc()}\n{sys.exc_info()[2]}", redisClient=redisMessaging)
+        response_json.update(reason='Internal server error', error_id=error_id)
+        logTool.log(service='API', level='error', message=f"[API] error_id={error_id} {e}: {traceback.format_exc()}", redisClient=redisMessaging)
         return response_json, 500
 
 apiService.before_request(auth_before_request)
@@ -362,9 +376,15 @@ def page_not_found(e):
 @apiService.after_request
 def apply_caching(response):
     response.headers["HSS"] = str(config['hss']['OriginHost'])
-    response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Methods"] = "GET,PUT,POST,DELETE,PATCH,OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Content-Length, X-Requested-With, Provisioning-Key"
+    # CORS only for configured origins (api.cors_origins); never '*' for an API
+    # that serves keys and vectors.
+    origin = request.headers.get('Origin')
+    allowed = config.get('api', {}).get('cors_origins') or []
+    if origin and origin in allowed:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+        response.headers["Access-Control-Allow-Methods"] = "GET,PUT,POST,DELETE,PATCH,OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Content-Length, X-Requested-With, Provisioning-Key"
     return response
 
 @ns_apn.route('/<string:apn_id>')
@@ -783,8 +803,11 @@ class PyHSS_IMS_SUBSCRIBER_Get(Resource):
             json_data = request.get_json(force=True)
             args = parser.parse_args()
             operation_id = args.get('operation_id', None)
+            before = _cx_definition(int(ims_subscriber_id))
             data = cxProvisioning.save(json_data,ims_subscriber_id,operation_id)
-
+            pushes = _cx_push_digest_changes(int(ims_subscriber_id), before)
+            if pushes and isinstance(data, dict):
+                data['digest_updates_pushed'] = pushes
             return data, 200
         except Exception as E:
             print(E)
@@ -1576,7 +1599,7 @@ class PyHSS_OAM_Reconcile_IMS(Resource):
                             response_dict[remote_HSS][keys] = response.json()[keys]
                 except Exception as E:
                     print("Exception pulling from " + str(remote_HSS) + " " + str(E))
-                    response_dict[remote_HSS] = str(E)
+                    response_dict[remote_HSS] = 'unreachable or failed'
             mismatch_list = []
             #Compare to check they all agree
             for remote_HSS in response_dict:
@@ -2284,7 +2307,7 @@ class PyHSS_Geored(Resource):
             return response_data, 200
         except Exception as E:
             print(f"Exception when updating: {traceback.format_exc()}")
-            response_json = {'result': 'Failed', 'Reason' : str(E), 'Partial Response Data' : str(response_data)}
+            response_json = {'result': 'Failed', 'Reason' : 'Internal error; see the API log', 'Partial Response Data' : str(response_data)}
             return response_json, 500
 
     def get(self):
@@ -2296,7 +2319,7 @@ class PyHSS_Geored(Resource):
             return geored_model_json, 200
         except Exception as E:
             print(f"Exception when returning geored schema: {traceback.format_exc()}")
-            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored Schema: " + str(E)}
+            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored Schema"}
             return response_json, 500
 
 @ns_geored.route('/peers')
@@ -2311,7 +2334,7 @@ class PyHSS_Geored_Peers(Resource):
             return {'peers': georedPeers}, 200
         except Exception as E:
             print("Exception when returning geored peers: " + str(E))
-            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored peers: " + str(E)}
+            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored peers"}
             return response_json
 
 @ns_geored.route('/webhooks')
@@ -2326,7 +2349,7 @@ class PyHSS_Geored_Webhooks(Resource):
             return {'endpoints': georedWebhooks}, 200
         except Exception as E:
             print("Exception when returning geored webhooks: " + str(E))
-            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored webhooks: " + str(E)}
+            response_json = {'result': 'Failed', 'Reason' : "Unable to return Geored webhooks"}
             return response_json
 
 @ns_push.route('/clr/<string:imsi>')
@@ -2358,7 +2381,7 @@ class PyHSS_Push_CLR(Resource):
             return {'result': f'Successfully queued CLR to {json_data["diameterPeer"]}'}, 200
         except Exception as E:
             print("Exception when sending CLR: " + str(E))
-            response_json = {'result': 'Failed', 'Reason' : "Unable to send CLR: " + str(E)}
+            response_json = {'result': 'Failed', 'Reason' : "Unable to send CLR"}
             return response_json
 
 
@@ -2443,6 +2466,52 @@ class ProvisionCxAudit(Resource):
         except Exception as error:
             return handle_exception(error)
 
+def _cx_definition(ims_subscriber_id):
+    repo=cxProvisioning.repo
+    try:
+        with repo.engine.connect() as connection:
+            return repo.definition(repo.record(ims_subscriber_id,connection),connection)
+    except Exception:
+        return None
+
+
+def _cx_push_digest_changes(ims_subscriber_id,before):
+    """TS 29.228 6.5.2.4 and Table 6.2.2.1: after a SIP Digest password change
+    of a registered private identity, push the new authentication data to its
+    S-CSCF (PPR with SIP-Auth-Data-Item). Never fails the provisioning that
+    already committed; the outcome is reported."""
+    if before is None or not config.get('hss',{}).get('cx',{}).get('push_digest_updates',True):
+        return []
+    repo=cxProvisioning.repo
+    with repo.engine.connect() as connection:
+        record=repo.record(ims_subscriber_id,connection)
+        definition=repo.definition(record,connection)
+        state=repo.state({'record':record,'definition':definition},connection)
+    old=before.get('digest_ha1') or {};new=definition.get('digest_ha1') or {}
+    changed=[identity for identity,value in new.items() if old.get(identity)!=value]
+    pushes=[]
+    from urllib.parse import urlsplit
+    from cx_outbound_transactions import await_correlated_answer
+    for set_id,group in (state.get('groups') or {}).items():
+        for identity in changed:
+            if identity not in (group.get('registered') or []):continue
+            scscf,realm,peer=(group.get(k) for k in ('scscf','realm','peer'))
+            hostname=urlsplit(str(scscf or '').replace('sip:','sip://',1)).hostname
+            if not (hostname and realm and peer):
+                pushes.append({'registration_set':set_id,'private_identity':identity,'status':'missing_routing'});continue
+            try:
+                result=await_correlated_answer(diameterClient,'PPR',hostname=hostname,peer_hint=peer,timeout=10,
+                    ims_subscriber_id=ims_subscriber_id,registration_set=set_id,private_identity=identity,
+                    destinationHost=hostname,destinationRealm=realm,digest_update=True)
+            except Exception:
+                current_app.logger.exception('[CxPPR] digest update push failed')
+                result={'status':'internal_error'}
+            current_app.logger.warning('[CxPPR] digest update subscriber=%s set=%s identity=%s status=%s',
+                                       ims_subscriber_id,set_id,identity,result.get('status'))
+            pushes.append({'registration_set':set_id,'private_identity':identity,'status':result.get('status')})
+    return pushes
+
+
 @ns_provisioning.route('/cx/<int:ims_subscriber_id>/')
 class ProvisionCxProfile(Resource):
     @auth_required
@@ -2474,9 +2543,13 @@ class ProvisionCxProfile(Resource):
             body=request.get_json(force=True)
             if not isinstance(body,dict) or not isinstance(body.get('definition'),dict):
                 raise ValueError('Expected JSON object with definition')
+            before=_cx_definition(ims_subscriber_id)
             result=cxProvisioning.repo.provision(ims_subscriber_id,body['definition'],replace=True,
                 clear_authentication_pending=False)
-            return {'result':'OK','ims_subscriber_id':ims_subscriber_id,'definition':result},200
+            answer={'result':'OK','ims_subscriber_id':ims_subscriber_id,'definition':result}
+            pushes=_cx_push_digest_changes(ims_subscriber_id,before)
+            if pushes:answer['digest_updates_pushed']=pushes
+            return _cx_json_safe(answer),200
         except Exception as error:return handle_exception(error)
 
 
@@ -2636,6 +2709,35 @@ class ProvisionCxPushProfile(Resource):
                         answer.update(hss_state_reconciled=False, reconciliation_status='error')
                 else:
                     answer.update(hss_state_reconciled=False, reconciliation_status='disabled')
+                # TS 29.228 6.2.2.1: re-send the request with another registered
+                # private identity of the set, if any.
+                tried = {selected_impi}
+                answer['retries'] = []
+                while answer.get('hss_state_reconciled'):
+                    with repo.engine.connect() as connection:
+                        record = repo.record(ims_subscriber_id, connection)
+                        current = repo.state({'record': record, 'definition': repo.definition(record, connection)}, connection)
+                    group = (current.get('groups') or {}).get(selected_set) or {}
+                    others = [i for i in group.get('registered') or [] if i not in tried]
+                    if not others or group.get('scscf') != scscf:
+                        break
+                    candidate = others[0]
+                    tried.add(candidate)
+                    retry = await_correlated_answer(
+                        diameterClient, 'PPR', hostname=hostname, peer_hint=peer, timeout=timeout,
+                        ims_subscriber_id=ims_subscriber_id, registration_set=selected_set,
+                        private_identity=candidate, destinationHost=hostname, destinationRealm=realm)
+                    answer['retries'].append({'private_identity': candidate, 'status': retry.get('status')})
+                    current_app.logger.warning('[CxPPR] id=%s retry private_identity=%s status=%s',
+                                               operation_id, candidate, retry.get('status'))
+                    if retry.get('status') == 'success':
+                        result = retry
+                        answer.update(status='success', ppa_confirmed=True, private_identity=candidate,
+                                      result=retry.get('result'), note='Pushed with another registered private identity.')
+                        break
+                    if not is_user_unknown(retry.get('result')):
+                        break
+                    answer.update(reconcile_ppr_user_unknown(repo, ims_subscriber_id, selected_set, candidate, scscf))
             return _cx_json_safe(answer), (200 if result.get('status') == 'success' else 502)
         except Exception:
             current_app.logger.exception('[CxPPR] id=%s unexpected_failure', operation_id)
@@ -2780,7 +2882,12 @@ class ProvisionCxDeregister(Resource):
             safe['reason_info'] = reason_info
             safe['active_registration_sets_before_request'] = sorted(active)
             safe['result'] = result.get('result')
-            safe['rta_confirmed'] = result.get('status') == 'success'
+            # TS 29.228 6.2.1.1: DIAMETER_LIMITED_SUCCESS de-registered all but the
+            # emergency registered identities it lists.
+            emergency = (result.get('result') or {}).get('emergency_registrations') or []
+            if emergency:
+                safe['emergency_registrations'] = emergency
+            safe['rta_confirmed'] = result.get('status') in ('success', 'limited_success')
             safe['subscriber_deleted'] = False
             safe['registration_blocked'] = False
             safe['calling_barred'] = False
@@ -2789,7 +2896,7 @@ class ProvisionCxDeregister(Resource):
                 try:
                     reconciliation = reconcile_rtr(
                         repo, ims_subscriber_id, selected_set, selected_impi,
-                        reason_code, expected_rtr_state)
+                        reason_code, expected_rtr_state, emergency)
                     safe.update(reconciliation)
                     current_app.logger.warning(
                         '[CxRTR] request_id=%s reconciliation=%s',

@@ -487,8 +487,7 @@ class Diameter:
 
     # AVPs whose value is a string or opaque octets and can therefore look like
     # an encoded AVP by chance. They are never decoded as Grouped.
-    NEVER_GROUPED_BASE = frozenset((1, 263, 264, 283, 293, 296))
-    NEVER_GROUPED_3GPP = frozenset((600, 601, 602, 606, 608, 609, 610, 611, 617, 625, 626, 634, 640, 641, 702))
+    from avp_decoder import NEVER_GROUPED_BASE, NEVER_GROUPED_3GPP
 
     def neverGrouped(self, avp) -> bool:
         vendor = avp.get('vendor_id') or 0
@@ -619,127 +618,16 @@ class Diameter:
 
     def decodeAvpPacket(self, data):
         """
-        Returns a list of decoded AVP Packet dictionaries.
-        This function is called at a high frequency, decoding methods should stick to iteration and not recursion, to avoid a memory leak.
+        Returns a list of decoded AVP dictionaries (see avp_decoder: known
+        Grouped AVPs by table, nested groups kept in 'children', no limit on
+        the number of AVPs).
         """
-        # Note: After spending hours on this, I'm leaving the following technical debt:
-        # Subavps and all their descendents are lifted up, flat, side by side into the parent's sub_avps list.
-        # It's definitely possible to keep the nested tree structure, if anyone wants to improve this function. But I can't figure out a simple way to do so, without invoking recursion.
-
-
-        # Our final list of AVP Dictionaries, which will be returned once processing is complete.
-        processed_avps = []
-        # Initialize a failsafe counter, to prevent packets that pass validation but aren't AVPs from causing an infinite loop
-        failsafeCounter = 0
-
-        # If the avp data is 8 bytes (16 chars) or less, it's invalid.
-        if len(data) < 16:
+        from avp_decoder import decode_avps
+        try:
+            return decode_avps(data)
+        except Exception:
+            self.logTool.log(service='HSS', level='warning', message=f"[diameter.py] [decodeAvpPacket] Undecodable AVPs: {traceback.format_exc()}", redisClient=self.redisMessaging)
             return []
-
-        # Working stack to aid in iterative processing of sub-avps.
-        subAvpUnprocessedStack = []
-
-        # Keep processing AVPs until they're all dealt with
-        while len(data) > 16:
-            try:
-                failsafeCounter += 1
-
-                if failsafeCounter > 100:
-                    self.logTool.log(service='HSS', level='warning', message=f"[diameter.py] [decodeAvpPacket] Diameter AVP Decoder Failsafe activated: {data}", redisClient=self.redisMessaging)
-                    break
-                avp_vars = {}
-                # The first 4 bytes contains the AVP code
-                avp_vars['avp_code'] = int(data[0:8], 16)
-                # The next byte contains the AVP Flags
-                avp_vars['avp_flags'] = data[8:10]
-                # The next 3 bytes contains the AVP Length
-                avp_vars['avp_length'] = int(data[10:16], 16)
-                # The remaining bytes (until the end, defined by avp_length) is the AVP payload.
-                # Padding is excluded from avp_length. It's calculated separately, and unknown by the AVP itself.
-                # We calculate the avp payload length (in bytes) by subtracting 8, because the avp headers are always 8 bytes long. 
-                # The result is then multiplied by 2 to give us chars.
-                avpPayloadLength = int((avp_vars['avp_length'])*2)
-
-                # Work out our vendor id and add the payload itself (misc_data)
-                if int(avp_vars['avp_flags'], 16) & 0x80:  # 'V' bit, whatever the M and P bits are (RFC 6733 4.1)
-                    avp_vars['vendor_id'] = int(data[16:24], 16)
-                    avp_vars['misc_data'] = data[24:avpPayloadLength]
-                else:
-                    avp_vars['vendor_id'] = ''
-                    avp_vars['misc_data'] = data[16:avpPayloadLength]
-
-                payloadContainsSubAvps = self.validateSingleAvp(avp_vars['misc_data']) and not self.neverGrouped(avp_vars)
-                if payloadContainsSubAvps:
-                    # If the payload contains sub or grouped AVPs, append misc_data to the subAvpUnprocessedStack to start working through one or more subavp
-                    subAvpUnprocessedStack.append(avp_vars["misc_data"])
-                    avp_vars["misc_data"] = ''
-
-                # Rounds up the length to the nearest multiple of 4, which we can differential against the avp length to give us the padding length (if required)
-                avp_padded_length = int((self.roundUpToMultiple(avp_vars['avp_length'], 4)))
-                avpPaddingLength = ((avp_padded_length - avp_vars['avp_length']) * 2)
-
-                # Initialize a blank sub_avps list, regardless of whether or not we have any sub avps.
-                avp_vars['sub_avps'] = []
-
-                while payloadContainsSubAvps:
-                    # Increment our failsafe counter, which will fail after 100 tries. This prevents a rare validation error from causing the function to hang permanently.
-                    failsafeCounter += 1
-
-                    if failsafeCounter > 100:
-                        self.logTool.log(service='HSS', level='warning', message=f"[diameter.py] [decodeAvpPacket] Diameter Sub-AVP Decoder Failsafe activated: {data}", redisClient=self.redisMessaging)
-                        break
-                    
-                    # Pop the sub avp data from the list (remove from the end)
-                    sub_avp_data = subAvpUnprocessedStack.pop()
-
-                    # Initialize our sub avp dictionary, and grab the usual values
-                    sub_avp = {}
-                    sub_avp['avp_code'] = int(sub_avp_data[0:8], 16)
-                    sub_avp['avp_flags'] = sub_avp_data[8:10]
-                    sub_avp['avp_length'] = int(sub_avp_data[10:16], 16)
-                    sub_avpPayloadLength = int((sub_avp['avp_length'])*2)
-
-                    if int(sub_avp['avp_flags'], 16) & 0x80:
-                        sub_avp['vendor_id'] = int(sub_avp_data[16:24], 16)
-                        sub_avp['misc_data'] = sub_avp_data[24:sub_avpPayloadLength]
-                    else:
-                        sub_avp['vendor_id'] = ''
-                        sub_avp['misc_data'] = sub_avp_data[16:sub_avpPayloadLength]
-
-                    containsSubAvps = self.validateSingleAvp(sub_avp["misc_data"]) and not self.neverGrouped(sub_avp)
-                    if containsSubAvps:
-                        subAvpUnprocessedStack.append(sub_avp["misc_data"])
-                        sub_avp["misc_data"] = ''
-                    
-                    avp_vars['sub_avps'].append(sub_avp)
-
-                    sub_avp_padded_length = int((self.roundUpToMultiple(sub_avp['avp_length'], 4)))
-                    subAvpPaddingLength = ((sub_avp_padded_length - sub_avp['avp_length']) * 2)
-
-                    sub_avp_data = sub_avp_data[sub_avpPayloadLength+subAvpPaddingLength:]
-                    containsNestedSubAvps = self.validateSingleAvp(sub_avp_data)
-
-                    # Check for nested sub avps and bring them to the top of the stack, for further processing.
-                    if containsNestedSubAvps:
-                        subAvpUnprocessedStack.append(sub_avp_data)
-                    
-                    if containsSubAvps or containsNestedSubAvps:
-                        payloadContainsSubAvps = True
-                    else:
-                        if not subAvpUnprocessedStack:
-                            payloadContainsSubAvps = False
-
-                if avpPaddingLength > 0:
-                    processed_avps.append(avp_vars)
-                    data = data[avpPayloadLength+avpPaddingLength:]
-                else:
-                    processed_avps.append(avp_vars)
-                    data = data[avpPayloadLength:]
-            except Exception as e:
-                print(e)
-                continue
-
-        return processed_avps
 
     def get_avp_data(self, avps, avp_code):               
         #Loops through list of dicts generated by the packet decoder, and returns the data for a specific AVP code in list (May be more than one AVP with same code but different data)
@@ -4501,10 +4389,12 @@ class Diameter:
 
     # 3GPP Cx Push Profile Request (PPR)
     def Request_16777216_305(self, ims_subscriber_id, destinationHost, destinationRealm,
-                              registration_set, private_identity, *, expected_profile_sha256=None):
+                              registration_set, private_identity, *, expected_profile_sha256=None,
+                              digest_update=False):
         return self.cx.ppr(ims_subscriber_id, destinationHost, destinationRealm,
                            registration_set, private_identity,
-                           expected_profile_sha256=expected_profile_sha256)
+                           expected_profile_sha256=expected_profile_sha256,
+                           digest_update=digest_update)
 
     #3GPP Cx Registration Termination Request (RTR)
     def Request_16777216_304(self, imsi, domain, destinationHost, destinationRealm, registration_sets=None, private_identity=None, reason_code=0, reason_info=None):

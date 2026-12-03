@@ -337,6 +337,27 @@ Optional IMS restoration, PSI/wildcard identities, NASS/GIBA and WebRTC are not
 implemented or advertised. Native PPR and complete per-private/implicit-set
 GeoRed replication are outside this change. It is not full-stack 3GPP certification.
 
+### Cx features, charging and transport
+
+- **Supported-Features:** the HSS supports AliasInd (TS 29.229 7.2.1) and lists
+  it in every Cx answer. An S-CSCF that lists AliasInd in its SAR gets an
+  `AliasIdentityGroupID` per public identity, one group per service profile.
+- **Charging-Information:** set the charging function names per subscription in
+  the Cx definition (`charging`), or for all in `hss.cx.charging`, with the keys
+  `primary_event_charging_function_name`, `secondary_event_charging_function_name`,
+  `primary_charging_collection_function_name`,
+  `secondary_charging_collection_function_name`. The SAA carries them with the
+  user profile (TS 29.228 6.6).
+- **SIP Digest password change:** a changed password of a registered private
+  identity is pushed to its S-CSCF with a PPR carrying SIP-Auth-Data-Item
+  (TS 29.228 6.5.2.4). `hss.cx.push_digest_updates: false` turns it off.
+- **IMS SQNs:** `hss.cx.sqn_index` (0..31) puts IMS AKA vectors in the TS 33.102
+  Annex C array scheme with their own IND, clear of the 5G UDM.
+- **Transport:** TS 29.229 clause 6 requires SCTP for Cx and Dx. PyHSS supports
+  SCTP (`hss.transport: SCTP`), but the lab runs Cx over TCP, because the
+  Kamailio and container setup there uses TCP. That is a deviation from the
+  standard, accepted for the lab only.
+
 References: [TS 29.228](https://www.etsi.org/deliver/etsi_ts/129200_129299/129228/18.00.00_60/ts_129228v180000p.pdf),
 [TS 29.229](https://www.etsi.org/deliver/etsi_ts/129200_129299/129229/18.00.00_60/ts_129229v180000p.pdf),
 [Kamailio ims_auth](https://github.com/kamailio/kamailio/blob/master/src/modules/ims_auth/authorize.c).

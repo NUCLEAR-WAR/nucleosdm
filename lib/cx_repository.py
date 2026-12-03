@@ -10,11 +10,11 @@ from contextlib import contextmanager,nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
-import json,re,uuid,hashlib
+import json,re,uuid,hashlib,time
 import xml.etree.ElementTree as ET
 import jinja2
 from sqlalchemy import (MetaData,Table,Column,Integer,String,Text,DateTime,
-                        ForeignKey,select,update,delete,inspect)
+                        ForeignKey,select,update,delete,inspect,func)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.dialects.mysql import VARCHAR
 import time
@@ -87,6 +87,7 @@ def private_key(identity):
 class CxRepository:
     def __init__(self,database,config,root=None,initialize_schema=True):
         from database import IMS_SUBSCRIBER,SUBSCRIBER,AUC
+        self._legacy_misses={}
         self.db=database;self.engine=database.engine;self.config=config
         self.settings=config.get('hss',{}).get('cx',{})
         self.ims=IMS_SUBSCRIBER.__table__;self.sub=SUBSCRIBER.__table__;self.auc=AUC.__table__
@@ -313,6 +314,15 @@ class CxRepository:
             schemes=d['authentication_schemes'].get(identity,d['authentication_scheme'])
             if 'SIP Digest' not in ([schemes] if isinstance(schemes,str) else schemes):
                 raise ValueError('SIP Digest authentication data requires the SIP Digest scheme for that private identity')
+        if 'charging' in d:
+            # TS 29.229 6.3.19-6.3.23: charging function names (DiameterURI).
+            names={'primary_event_charging_function_name','secondary_event_charging_function_name',
+                   'primary_charging_collection_function_name','secondary_charging_collection_function_name'}
+            charging=d['charging']
+            if not isinstance(charging,dict) or set(charging)-names or any(not isinstance(v,str) or not v.strip() for v in charging.values()):
+                raise ValueError('charging maps charging function names to DiameterURIs')
+            if charging and not (charging.get('primary_event_charging_function_name') or charging.get('primary_charging_collection_function_name')):
+                raise ValueError('charging needs a primary event or collection function name')
         d.setdefault('unregistered_service',False)
         if type(d['unregistered_service']) is not bool:raise ValueError('unregistered_service must be a boolean')
         if 'unregistered_service_policy' in d and d['unregistered_service_policy'] not in ('auto','enabled','disabled'):
@@ -371,6 +381,7 @@ class CxRepository:
         return self.validate_definition(definition,allow_partial_sets=allow_partial_sets)
 
     def provision(self,profile_id,definition,replace=False,clear_authentication_pending=False,connection=None):
+        self._legacy_misses.clear()
         with (nullcontext(connection) if connection is not None else self.transaction([profile_id])) as c:
             record=self.record(profile_id,c)
             d=self.prepare_definition(record,definition)
@@ -426,16 +437,33 @@ class CxRepository:
         if explicit:
             record=self.record(explicit[0],c);return record,self.definition(record,c)
         matches=[]
-        # Legacy transition: use provisioned XML, not numeric length or a request's realm.
-        records=c.execute(select(self.ims)).mappings().all()
+        # Legacy transition: subscriptions without an explicit Cx profile are
+        # found through their provisioned XML. Only those rows are read, in one
+        # query, and an identity that matched none of them is remembered for a
+        # short time, so that repeated unknown identities do not render every
+        # legacy template on every request (finding B5).
+        miss=(kind,key)
+        ttl=float(self.config.get('hss',{}).get('cx',{}).get('legacy_miss_cache_seconds',30))
+        now=time.monotonic()
+        # A new or changed IMS row makes every remembered miss stale.
+        stamp=tuple(c.execute(select(func.count(),func.max(self.ims.c.ims_subscriber_id),
+                                     func.max(self.ims.c.last_modified))).first())
+        cached=self._legacy_misses.get(miss)
+        if ttl>0 and cached and cached[0]>now and cached[1]==stamp:
+            raise CxError(5001,reason=kind+'_identity_not_provisioned')
+        records=c.execute(select(self.ims).outerjoin(self.profiles,self.profiles.c.ims_subscriber_id==self.ims.c.ims_subscriber_id)
+                          .where(self.profiles.c.ims_subscriber_id.is_(None))).mappings().all()
         for row in records:
             record=dict(row)
-            if c.execute(select(self.profiles.c.ims_subscriber_id).where(self.profiles.c.ims_subscriber_id==record['ims_subscriber_id'])).first():continue
             try:d=self.validate_definition(self.legacy_profile(record))
             except (ValueError,ET.ParseError,jinja2.TemplateError):continue
             values=d['private_identities'] if kind=='private' else [p['identity'] for p in d['public_identities']]
             if key in values:matches.append((record,d))
-        if not matches:raise CxError(5001,reason=kind+'_identity_not_provisioned')
+        if not matches:
+            if ttl>0:
+                if len(self._legacy_misses)>10000:self._legacy_misses.clear()
+                self._legacy_misses[miss]=(now+ttl,stamp)
+            raise CxError(5001,reason=kind+'_identity_not_provisioned')
         if len(matches)!=1:raise CxError(5012,False)
         return matches[0]
 

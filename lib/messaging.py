@@ -3,6 +3,26 @@
 from redis import Redis
 import time, json, uuid, traceback
 
+def redis_auth():
+    """Redis AUTH (ACL user and password) from redis.username / redis.password
+    (or redis.password_file) or PYHSS_REDIS_USERNAME / PYHSS_REDIS_PASSWORD. The queues carry Diameter
+    messages, so a Redis reachable by others should require it."""
+    import os
+    from pyhss_config import config
+    settings = config.get('redis', {}) or {}
+    auth = {}
+    username = os.getenv('PYHSS_REDIS_USERNAME') or settings.get('username')
+    password = os.getenv('PYHSS_REDIS_PASSWORD') or settings.get('password')
+    if not password and settings.get('password_file'):
+        with open(settings['password_file'], encoding='utf-8') as source:
+            password = source.read().strip()
+    if username:
+        auth['username'] = str(username)
+    if password:
+        auth['password'] = str(password)
+    return auth
+
+
 class RedisMessaging:
     """
     PyHSS Redis Message Service
@@ -10,16 +30,17 @@ class RedisMessaging:
     """
 
     def __init__(self, host: str='localhost', port: int=6379, useUnixSocket: bool=False, unixSocketPath: str='/var/run/redis/redis-server.sock'):
+        auth = redis_auth()
         if useUnixSocket:
-            self.redisClient = Redis(unix_socket_path=unixSocketPath)
+            self.redisClient = Redis(unix_socket_path=unixSocketPath, **auth)
         else:
             from pyhss_config import config
             policy=config.get('redis',{}).get('discovery')
-            if policy is None:self.redisClient = Redis(host=host, port=port)
+            if policy is None:self.redisClient = Redis(host=host, port=port, **auth)
             else:
                 from redis import ConnectionPool
                 from service_discovery import redis_connection_class,hostname
-                pool=ConnectionPool(connection_class=redis_connection_class(),discovery_policy=policy,host=hostname(policy['domain']),port=0)
+                pool=ConnectionPool(connection_class=redis_connection_class(),discovery_policy=policy,host=hostname(policy['domain']),port=0,**auth)
                 self.redisClient=Redis(connection_pool=pool)
 
     def handlePrefix(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):

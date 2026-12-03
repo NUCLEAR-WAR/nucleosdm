@@ -9,13 +9,21 @@ from copy import deepcopy
 
 
 def reconcile_rtr(repo, subscriber_id, registration_set, private_identity,
-                  reason_code, expected_state):
+                  reason_code, expected_state, emergency_registrations=()):
+    """emergency_registrations: User-Name / Public-Identity pairs the S-CSCF
+    kept registered (TS 29.228 6.2.1.1, Identity-with-Emergency-Registration).
+    Their registration state and S-CSCF name stay unchanged."""
     if reason_code not in (0, 1, 2, 3):
         raise ValueError('Invalid RTR reason')
     if reason_code == 1:
         return {'hss_state_reconciled': False,
                 'reconciliation_status': 'external_reassignment_required',
                 'message': 'New S-CSCF assignment must be confirmed separately'}
+    kept = {pair[0] for pair in emergency_registrations or ()}
+    if private_identity in kept:
+        return {'hss_state_reconciled': True, 'reconciliation_status': 'emergency_registration_kept',
+                'emergency_registrations': [list(p) for p in emergency_registrations],
+                'message': 'The S-CSCF keeps this identity emergency registered; HSS state unchanged'}
     with repo.transaction([subscriber_id]) as connection:
         record = repo.record(subscriber_id, connection)
         definition = repo.definition(record, connection)

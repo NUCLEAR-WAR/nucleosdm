@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- API: `hss.lock_provisioning` is on by default and the example key `changeThisKeyInProduction` (or an empty key) is never accepted; with the lock on and no usable key every protected request is refused and an error is logged at start. CORS headers are sent only for origins in `api.cors_origins` (default none) instead of `*`.
+- API: database errors and unexpected exceptions are no longer returned to the caller (they carried SQL, table and column names and values); the caller gets an `error_id` that is logged with the details. Geored and CLR failures no longer echo exception text.
+- Database: `UpdateObj` no longer builds its filter with `eval()`.
+- Redis: `redis.username`, `redis.password` or `redis.password_file` (or `PYHSS_REDIS_USERNAME` / `PYHSS_REDIS_PASSWORD`) authenticate every Redis connection.
 - Cx: SIP Digest authentication data per private identity (`cx.digest_passwords` on input, stored as `digest_ha1`). A SIP Digest identity on a subscription that also has an AKA identity must have its own; without it the MAR is answered with `DIAMETER_UNABLE_TO_COMPLY`. Before, such an identity authenticated with the SIM's K as its password. Subscriptions without an AKA identity keep using the AuC secret when no own data is set.
 - Cx: a Multimedia-Auth-Request that names a SIP Digest lookup name and asks for `Digest-AKAv1-MD5` is answered with `DIAMETER_ERROR_AUTH_SCHEME_NOT_SUPPORTED`. Before, it received AKA vectors of the SIM behind the name and advanced its SQN.
 - API: with `hss.lock_provisioning` on, every method needs the `Provisioning-Key`, reads included. Before, all GET routes were open, among them `/auc/aka/...` and `/auc/eap_aka/...` (authentication vectors), `/auc/aka/resync/...` (changes the SQN) and `/oam/deregister/...`. `api.open_reads: true` reopens plain reads only. The key is compared in constant time, and an empty key never matches.
@@ -23,11 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Cx: Charging-Information in the SAA with the user profile (TS 29.228 6.6), from the Cx definition (`charging`) or `hss.cx.charging`.
+- Cx: a changed SIP Digest password of a registered private identity is pushed to its S-CSCF in a PPR with SIP-Auth-Data-Item (TS 29.228 6.5.2.4); `hss.cx.push_digest_updates: false` turns it off.
+- Cx: after a PPA with DIAMETER_ERROR_USER_UNKNOWN the PPR is sent again with another registered private identity of the set (TS 29.228 6.2.2.1).
+- Cx: an RTA with DIAMETER_LIMITED_SUCCESS counts as done; identities it lists in Identity-with-Emergency-Registration (also with DIAMETER_UNABLE_TO_COMPLY) keep their registration state and S-CSCF (TS 29.228 6.2.1.1).
 - Cx: Supported-Features (TS 29.229 7.2.1). The HSS supports AliasInd (Feature-List-ID 1, bit 1) and lists it in every Cx answer, without the M-bit. An S-CSCF that lists AliasInd in its SAR gets an `AliasIdentityGroupID` for every Public User Identity in the user data (TS 29.228 7.7; one group per service profile of the implicit registration set); the HSS remembers it per set and uses it, with Supported-Features with the M-bit, in PPR to that S-CSCF. Without AliasInd, `AliasIdentityGroupID` elements of the iFC template (`default_ifc.xml` has some) are no longer sent. Other features required with the M-bit still get `DIAMETER_ERROR_FEATURE_UNSUPPORTED`, now with the supported list.
 - Cx: `hss.cx.sqn_index` (0..31). IMS AKA vectors use the TS 33.102 Annex C array scheme with this IND, starting three SEQ above the stored SQN, and the stored SQN ends one SEQ above them with its own IND bits kept. The 5G UDM reads the same SQN without a lock and stores it advanced only after generating its vector; this keeps IMS vectors from ever using the SQN the UDM is using. Unset keeps consecutive SQNs.
 
 ### Fixed
 
+- Diameter decoder (`lib/avp_decoder.py`): Grouped AVPs are recognised by code (RFC 6733, RFC 4006, Cx, Sh, S6a, Gx, Rx), unknown codes only when the whole payload is an exactly padded AVP list; nested groups keep their structure in `children` (`sub_avps` stays the flat list of descendants); there is no limit of 100 AVPs; a malformed AVP no longer spins in an exception loop.
+- Cx: an unknown identity no longer renders the iFC template of every subscription on every request: only subscriptions without an explicit profile are read, in one query, and a miss is remembered for `hss.cx.legacy_miss_cache_seconds` (30) until an IMS subscription changes.
 - Cx: a user data template without `PrivateID` gets it as the first element of `IMSSubscription` (TS 29.228 Annex A); before, it was appended after the service profiles.
 
 - AuC: SQNs are reserved atomically (`Reserve_SQN`), with the AuC row locked from read to write, for S6a AIR, SIP auth, EAP-AKA, AKA and 2G/3G vectors. Before, two requests at the same time, or one of them and a Cx MAR or the 5G UDR, could generate vectors with the same SQN, and the UE rejected the second as not fresh (TS 33.102 6.3.2). AKA and 2G/3G batches now have one SQN and RAND per vector; before, they repeated one vector. A verified resynchronisation never lowers the stored SQN.

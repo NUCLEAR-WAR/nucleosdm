@@ -137,7 +137,8 @@ class CxService:
     def encode_received(self,avp):
         """An AVP as received, for Failed-AVP. Grouped AVPs are rebuilt from
         their decoded children."""
-        data=avp.get('misc_data') or ''.join(self.encode_received(child) for child in avp.get('sub_avps',[]))
+        # Direct children only: sub_avps also holds the grandchildren, flat.
+        data=avp.get('misc_data') or ''.join(self.encode_received(child) for child in avp.get('children',avp.get('sub_avps',[])))
         vendor=avp.get('vendor_id') or 0
         flags=avp.get('avp_flags') or ('c0' if vendor else '40')
         return self.d.generate_vendor_avp(avp['avp_code'],flags,vendor,data) if vendor else self.d.generate_avp(avp['avp_code'],flags,data)
@@ -208,7 +209,7 @@ class CxService:
             child=self.d.generate_vendor_avp(avp_code,'c0',vendor,data) if vendor else self.d.generate_avp(avp_code,'40',data)
             result+=self.grouped(279,child,vendor=0)
         for proxy in self.values(avps,284):
-            children=''.join(self.d.generate_avp(a['avp_code'],a['avp_flags'],a['misc_data']) for a in proxy.get('sub_avps',[]))
+            children=''.join(self.d.generate_avp(a['avp_code'],a['avp_flags'],a['misc_data']) for a in proxy.get('children',proxy.get('sub_avps',[])))
             result+=self.grouped(284,children,vendor=0)
         return self.d.generate_diameter_packet('01','40',packet['command_code'],CX_APP,
             packet['hop-by-hop-identifier'],packet['end-to-end-identifier'],result)
@@ -349,6 +350,21 @@ class CxService:
             self.repo.save(state,c)
         return 2001,payload+self.avp(607,count,VENDOR,True)+vectors,False
 
+    CHARGING_FIELDS=(('primary_event_charging_function_name',619),('secondary_event_charging_function_name',620),
+                     ('primary_charging_collection_function_name',621),('secondary_charging_collection_function_name',622))
+
+    def charging_information(self,profile):
+        """Charging-Information (TS 29.228 Table 6.1.2.2, TS 29.229 6.3.19): the
+        charging function addresses of the subscription (cx definition
+        'charging') or, else, of this HSS (hss.cx.charging). '' if none."""
+        source=profile['definition'].get('charging') or self.settings.get('charging') or {}
+        if not isinstance(source,dict):raise ValueError('charging must be a mapping')
+        children=''.join(self.avp(code,str(source[name]),VENDOR) for name,code in self.CHARGING_FIELDS if source.get(name))
+        if not children:return ''
+        if not (source.get('primary_event_charging_function_name') or source.get('primary_charging_collection_function_name')):
+            raise ValueError('Charging-Information needs a primary event or collection function')
+        return self.grouped(618,children)
+
     def sqn_plan(self,start,stored,count):
         """SQNs for count IMS AKA vectors and the SQN stored afterwards.
 
@@ -414,6 +430,8 @@ class CxService:
         if typ in (0,1,2,3) and not available:
             profile=profiles[0];chosen=profile['private'] or self.repo.default_authentication_identity(profile)
             payload=self.avp(1,chosen)+self.avp(606,self.repo.user_data(profile,chosen,alias_ind=alias_ind),VENDOR)
+            # TS 29.228 6.6: charging information is downloaded with the profile.
+            payload+=self.charging_information(profile)
             real_private=[identity for identity in profile['definition']['private_identities'] if identity not in profile['definition'].get('digest_identity_aliases',{})]
             if len(real_private)>1:
                 payload+=self.grouped(632,''.join(self.avp(1,x) for x in real_private))
@@ -488,9 +506,26 @@ class CxService:
             return 2003,self.capabilities(),True
         raise CxError(5003,reason='terminating_unregistered_service_not_available')
 
+    def digest_auth_item(self, definition, private_identity, auc=None):
+        """SIP-Auth-Data-Item with SIP-Digest-Authenticate for a SIP Digest
+        identity (TS 29.229 6.3.13, 6.3.36): its own H(A1), else for a
+        subscription without a SIM identity the AuC secret, as in the MAA."""
+        realm = definition['digest_realm']
+        ha1 = (definition.get('digest_ha1') or {}).get(private_identity)
+        if ha1 is None:
+            if auc is None or self.repo.shares_sim_credential(definition, private_identity):
+                raise ValueError('No SIP Digest authentication data for this private identity')
+            ha1 = hashlib.md5(f'{private_identity}:{realm}:{auc["ki"]}'.encode()).hexdigest()
+        digest = self.grouped(635, self.avp(104, realm) + self.avp(111, 'MD5') + self.avp(110, 'auth') + self.avp(121, ha1))
+        return self.grouped(612, self.avp(608, 'SIP Digest', VENDOR) + digest)
+
     def ppr(self, ims_subscriber_id, destination_host, destination_realm, registration_set, private_identity,
-            *, expected_profile_sha256=None):
-        """Build Cx PPR (305) from saved IMS subscription; never synthesize IMPUs."""
+            *, expected_profile_sha256=None, digest_update=False):
+        """Build Cx PPR (305) from saved IMS subscription; never synthesize IMPUs.
+
+        digest_update: update the SIP Digest authentication data of
+        private_identity after a password change (TS 29.228 6.5.2.4, Table
+        6.2.2.1): SIP-Auth-Data-Item instead of User-Data."""
         with self.repo.engine.connect() as connection:
             record = self.repo.record(ims_subscriber_id, connection)
             definition = self.repo.definition(record, connection)
@@ -510,6 +545,9 @@ class CxService:
             if not associated:
                 raise ValueError('IMPI is not associated with any IMPU in selected IRS')
             profile['public'] = associated[0]
+            if digest_update:
+                _, auc = self.repo.credential(profile, connection)
+                auth_item = self.digest_auth_item(definition, private_identity, auc)
             xml = self.repo.user_data(profile, private=private_identity, connection=connection)
             if expected_profile_sha256 is not None and hashlib.sha256(xml.encode('utf-8')).hexdigest()!=expected_profile_sha256:
                 raise ValueError('Effective IMS profile changed; reload before push')
@@ -526,7 +564,11 @@ class CxService:
         payload += self.d.generate_avp(296, '40', self.d.OriginRealm)
         payload += self.avp(293, destination_host) + self.avp(283, destination_realm)
         payload += self.avp(1, private_identity)
-        payload += self.avp(606, xml, VENDOR)
+        if digest_update:
+            payload += auth_item
+            alias_ind = False
+        else:
+            payload += self.avp(606, xml, VENDOR)
         if alias_ind:
             # The request is built with AliasInd: list it with the M-bit (TS 29.229 7.2.1).
             payload += self.supported_features(mandatory=True)

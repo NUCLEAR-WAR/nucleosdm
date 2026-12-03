@@ -159,100 +159,13 @@ class DiameterAsync:
 
     async def decodeAvpPacket(self, data):
         """
-        Returns a list of decoded AVP Packet dictionaries.
+        Returns a list of decoded AVP dictionaries (see avp_decoder).
         """
-        processed_avps = []
-        # Initialize a failsafe counter, to prevent packets that pass validation but aren't AVPs from causing an infinite loop
-        failsafeCounter = 0
-
-        # If the avp data is 8 bytes (16 chars) or less, it's invalid.
-        if len(data) < 16:
+        from avp_decoder import decode_avps
+        try:
+            return decode_avps(data)
+        except Exception:
             return []
-
-        # Keep processing AVPs until they're all dealt with
-        while len(data) > 16:
-            try:
-                failsafeCounter += 1
-
-                if failsafeCounter > 100:
-                    break
-                avp_vars = {}
-                #print(f"AVP Data: {data}")
-                # The first 4 bytes contains the AVP code
-                avp_vars['avp_code'] = int(data[0:8], 16)
-                # The next byte contains the AVP Flags
-                avp_vars['avp_flags'] = data[8:10]
-                # The next 3 bytes contains the AVP Length
-                avp_vars['avp_length'] = int(data[10:16], 16)
-                #print(f"Individual AVP Length: {avp_vars['avp_length']}")
-                # The remaining bytes (until the end, defined by avp_length) is the AVP payload.
-                # Padding is excluded from avp_length. It's calculated separately, and unknown by the AVP itself.
-                # We calculate the avp payload length (in bytes) by subtracting 8, because the avp headers are always 8 bytes long. 
-                # The result is then multiplied by 2 to give us chars.
-                avpPayloadLength = int((avp_vars['avp_length'])*2)
-                #print(f"AVP Payload Length (Chars): {avpPayloadLength}")
-
-                # Work out our vendor id and add the payload itself (misc_data)
-                if avp_vars['avp_code'] == 266:
-                    avp_vars['vendor_id'] = int(data[16:24], 16)
-                    avp_vars['misc_data'] = data[16:avpPayloadLength]
-                else:
-                    avp_vars['vendor_id'] = ''
-                    avp_vars['misc_data'] = data[16:avpPayloadLength]
-
-                # Rounds up the length to the nearest multiple of 4, which we can differential against the avp length to give us the padding length (if required)
-                avp_padded_length = int((await(self.roundUpToMultiple(avp_vars['avp_length'], 4))))
-                # avp_padded_length = (avp_vars['avp_length'] + 3) // 4 * 4 
-                avpPaddingLength = ((avp_padded_length - avp_vars['avp_length']) * 2)
-                #print(f"AVP Padding length (Chars): {avpPaddingLength}")
-
-                avp_vars['sub_avps'] = []
-
-                # Check if the payload data contains sub or grouped AVPs inside
-                payloadContainsSubAvps = await(self.validateSingleAvp(avp_vars['misc_data']))
-
-                if payloadContainsSubAvps:
-                    # If the payload contains sub or grouped AVPs, assign misc_data to sub_avps to start working through them
-                    sub_avp_data = avp_vars['misc_data']
-
-                while payloadContainsSubAvps:
-                    failsafeCounter += 1
-
-                    if failsafeCounter > 100:
-                        break
-                    sub_avp = {}
-                    sub_avp['avp_code'] = int(sub_avp_data[0:8], 16)
-                    sub_avp['avp_flags'] = sub_avp_data[8:10]
-                    sub_avp['avp_length'] = int(sub_avp_data[10:16], 16)
-                    sub_avpPayloadLength = int((sub_avp['avp_length'])*2)
-
-                    if sub_avp['avp_code'] == 266:
-                        sub_avp['vendor_id'] = int(sub_avp_data[16:24], 16)
-                        sub_avp['misc_data'] = sub_avp_data[16:sub_avpPayloadLength]
-                    else:
-                        sub_avp['vendor_id'] = ''
-                        sub_avp['misc_data'] = sub_avp_data[16:sub_avpPayloadLength]
-
-                    avp_vars['sub_avps'].append(sub_avp)
-
-                    #print(f"Sub Avp Data before trimming: {sub_avp_data}")
-                    #print(f"Sub Avp payload length: {sub_avpPayloadLength}")
-                    sub_avp_data = sub_avp_data[sub_avpPayloadLength:]
-                    avp_vars['misc_data'] = avp_vars['misc_data'][sub_avpPayloadLength:]
-                    #print(f"Sub Avp Data after trimming: {sub_avp_data}")
-                    payloadContainsSubAvps = await(self.validateSingleAvp(sub_avp_data))
-                
-                if avpPaddingLength > 0:
-                    processed_avps.append(avp_vars)
-                    data = data[avpPayloadLength+avpPaddingLength:]
-                else:
-                    processed_avps.append(avp_vars)
-                    data = data[avpPayloadLength:]
-            except Exception as e:
-                #print(f"EXCEPTION: {e}")
-                continue
-
-        return processed_avps
 
     async def getPeerType(self, originHost: str) -> str:
             try:
