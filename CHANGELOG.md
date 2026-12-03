@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cx: a private identity that is not provisioned is answered with `DIAMETER_ERROR_USER_UNKNOWN` again, also when the public identity of the request exists; `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` is kept for identities that exist and belong to different users (3GPP TS 29.228 6.1.1.1).
+- Cx: a subscriber whose only registration record is the legacy one (S-CSCF name and timestamp, no Cx state yet) was reported as registered with every private identity of the registration set. Exactly one is named now, so PPR and RTR are no longer offered for identities that never registered.
+- Cx: a Push-Profile-Answer with `DIAMETER_ERROR_USER_UNKNOWN` removes the private identity from the registered identities of its registration set (`hss.cx.reconcile_ppr_user_unknown`, default `true`), and the API reports `not_registered_at_scscf`.
 - Fix `RuntimeError: dictionary changed size during iteration` in the diameter service when peers connect or disconnect while `activePeers` is being iterated ([#310](https://github.com/nickvsnetworking/pyhss/issues/310)).
 - Fix Diameter requests that were lost when a message was split across TCP reads: the diameter service now queues only complete messages, framed by the Message Length in the Diameter header ([#341](https://github.com/nickvsnetworking/pyhss/pull/341)).
 - Fix inbound Diameter requests being processed newest first: the HSS service now takes them from the queue in the order they arrived, so under load the oldest request no longer waits for the whole backlog ([#342](https://github.com/nickvsnetworking/pyhss/pull/342)).

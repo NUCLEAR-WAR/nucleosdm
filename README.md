@@ -101,6 +101,14 @@ A peer requesting legacy `Digest-MD5` is rejected by default. If an operator
 explicitly sets `hss.cx.accept_legacy_digest_md5: true`, that request alias is
 accepted but MAA still emits standard SIP Digest with HA1.
 
+A Push-Profile-Answer with `DIAMETER_ERROR_USER_UNKNOWN` means that the assigned
+S-CSCF holds no registration of the private identity the request named, for
+example after a restart of that S-CSCF. The HSS then removes this identity from
+the registered identities of the registration set, and releases the set's
+S-CSCF assignment when it was the last one. The API reports
+`not_registered_at_scscf`. Set `hss.cx.reconcile_ppr_user_unknown: false` to
+keep the stored registration state unchanged.
+
 Authentication policy is provisioned per private identity. A mobile identity can
 retain `Digest-AKAv1-MD5` while a fixed alias on the same native IMS subscription
 uses `SIP Digest`. An explicit list may allow both for a lab identity. Neither

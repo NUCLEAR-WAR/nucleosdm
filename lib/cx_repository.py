@@ -416,7 +416,15 @@ class CxRepository:
                         eligible=[identity for identity in item['private_identities']
                                   if 'SIP Digest' in self.authentication_schemes({'definition':d,'private':identity})]
                         if len(eligible)==1:target=eligible[0]
-                if target is None:raise CxError(5002,reason='private_public_identity_mismatch')
+                if target is None:
+                    # 3GPP TS 29.228 6.1.1.1, 6.1.2.1, 6.3.1: an identity that
+                    # does not exist in the HSS is DIAMETER_ERROR_USER_UNKNOWN;
+                    # only identities that exist and belong to different users
+                    # are DIAMETER_ERROR_IDENTITIES_DONT_MATCH.
+                    try:self.find(requested,'private',c)
+                    except CxError as error:
+                        if error.code==5001:raise CxError(5001,reason='private_identity_not_provisioned')
+                    raise CxError(5002,reason='private_public_identity_mismatch')
                 # Do not allow a bootstrap alias that is actually another
                 # subscriber's real IMPI.
                 other=c.execute(select(self.identities.c.ims_subscriber_id).where(
@@ -437,14 +445,35 @@ class CxRepository:
         record=profile['record'];registered=bool(record.get('scscf') and record.get('scscf_timestamp'))
         groups={}
         if registered:
+            try:legacy=self.legacy_profile(record)['private_identities'][0]
+            except (ValueError,KeyError,IndexError):legacy=None
             for public in profile['definition']['public_identities']:
-                groups[public['set_id']]={'state':'registered','registered':list(public['private_identities']),'pending':[]}
+                groups[public['set_id']]={'state':'registered','pending':[],
+                    'registered':self.legacy_registered(profile['definition'],public,legacy)}
         # scscf without a registration timestamp is a legacy provisioning hint,
         # not proof of an assignment. Never learn state from an initial UAR.
         return {'ims_subscriber_id':ident,'scscf':record.get('scscf') if registered else None,
                 'realm':record.get('scscf_realm') if registered else None,
                 'peer':record.get('scscf_peer') if registered else None,
                 'registered_at':record.get('scscf_timestamp') if registered else None,'groups':groups}
+
+    @staticmethod
+    def legacy_registered(definition,public,legacy_private):
+        """Who is registered when only the legacy record says "registered".
+
+        That record has one S-CSCF name and one timestamp and no private
+        identity. With one private identity in the set it is that one. With
+        several, exactly one is named: the private identity of the legacy
+        record when the set has it, else the first that is not a lookup
+        alias. Naming all of them would list registrations that never took
+        place, and Cx operations (PPR, RTR) would address identities the
+        S-CSCF does not know.
+        """
+        aliases=definition.get('digest_identity_aliases',{})
+        candidates=[identity for identity in public['private_identities'] if identity not in aliases]
+        if len(candidates)<=1:return list(candidates)
+        if legacy_private in candidates:return [legacy_private]
+        return candidates[:1]
 
     @staticmethod
     def group(state,set_id):

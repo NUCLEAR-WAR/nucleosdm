@@ -2592,7 +2592,7 @@ class ProvisionCxPushProfile(Resource):
                 result = {'status': 'internal_error', 'operation': 'PPR'}
             current_app.logger.warning('[CxPPR] id=%s status=%s', operation_id, result.get('status'))
             tracking=repo.ppr_finish(operation_id,result.get('status') or 'unknown',result)
-            return _cx_json_safe({
+            answer = {
                 'status': result.get('status'), 'operation': 'PPR', 'operation_id': operation_id,
                 'ims_subscriber_id': ims_subscriber_id, 'registration_set': selected_set,
                 'private_identity': selected_impi, 'destination_host': hostname,
@@ -2602,7 +2602,27 @@ class ProvisionCxPushProfile(Resource):
                 'version_tracking':tracking,
                 'result': result.get('result'), 'diagnostics': result.get('diagnostics'),
                 'note': 'Saved subscription was pushed; PPA does not independently verify TAS/iFC runtime behavior.'
-            }), (200 if result.get('status') == 'success' else 502)
+            }
+            from cx_ppr_reconcile import is_user_unknown, reconcile_ppr_user_unknown
+            if is_user_unknown(result.get('result')):
+                # The assigned S-CSCF holds no registration of this private
+                # identity: the HSS state that lists it is stale.
+                answer['status'] = 'not_registered_at_scscf'
+                answer['note'] = ('The S-CSCF answered DIAMETER_ERROR_USER_UNKNOWN: it holds no registration of '
+                                  'this private identity. The saved subscription is delivered at its next registration.')
+                if config.get('hss', {}).get('cx', {}).get('reconcile_ppr_user_unknown', True):
+                    try:
+                        reconciliation = reconcile_ppr_user_unknown(
+                            repo, ims_subscriber_id, selected_set, selected_impi, scscf)
+                        answer.update(reconciliation)
+                        current_app.logger.warning('[CxPPR] id=%s reconciliation=%s', operation_id,
+                                                   reconciliation.get('reconciliation_status'))
+                    except Exception:
+                        current_app.logger.exception('[CxPPR] id=%s state_reconciliation_failed', operation_id)
+                        answer.update(hss_state_reconciled=False, reconciliation_status='error')
+                else:
+                    answer.update(hss_state_reconciled=False, reconciliation_status='disabled')
+            return _cx_json_safe(answer), (200 if result.get('status') == 'success' else 502)
         except Exception:
             current_app.logger.exception('[CxPPR] id=%s unexpected_failure', operation_id)
             return {'status': 'internal_error', 'operation_id': operation_id}, 500
