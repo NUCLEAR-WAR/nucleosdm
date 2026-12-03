@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import sqlalchemy
 from sqlalchemy import func, select
 
-from databaseSchema import DatabaseSchema
+from databaseSchema import DatabaseSchema, table_matches_model
 
 # Source tables of each service, in an order that satisfies foreign keys.
 UDR_TABLES = (
@@ -166,8 +166,13 @@ def migrate(engine, metadata, sources, dry_run=False, log=print):
     report = []
     with engine.connect() as conn:
         version = conn.execute(sqlalchemy.text('SELECT MAX(upgrade_id) FROM database_schema_version')).scalar()
-        if (version or 0) < 2:
-            raise MigrationError(f'HSS database schema is version {version}; start the HSS once to upgrade it to 2')
+        if (version or 0) < 3:
+            raise MigrationError(f'HSS database schema is version {version}; start the HSS once to upgrade it to 3')
+        inspector = sqlalchemy.inspect(conn)
+        for _, tables in sources:
+            for name in tables:
+                if not table_matches_model(inspector, metadata.tables[name], name):
+                    raise MigrationError(f'{name} in the HSS database does not have the schema v3 layout; nothing was written')
         plan = []
         workdir = tempfile.TemporaryDirectory(prefix='pyhss-migrate-')
         for original, tables in sources:
@@ -222,8 +227,8 @@ def main():
     from logtool import LogTool
     from pyhss_config import config
     db = Database(LogTool(config), main_service=False)
-    if DatabaseSchema.latest < 2:
-        raise SystemExit('This PyHSS has no schema version 2')
+    if DatabaseSchema.latest < 3:
+        raise SystemExit('This PyHSS has no schema version 3')
     try:
         report = migrate(db.engine, Base.metadata, [(args.udr_db, UDR_TABLES), (args.pcf_db, PCF_TABLES)], args.dry_run)
     except MigrationError as error:

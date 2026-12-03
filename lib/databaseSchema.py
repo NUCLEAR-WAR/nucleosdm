@@ -8,8 +8,33 @@ from sqlalchemy.engine import Engine
 from sqlalchemy_utils import create_database, database_exists
 
 
+def _python_type(column_type):
+    try:
+        return column_type.python_type
+    except NotImplementedError:
+        return None
+
+
+def table_matches_model(inspector, model, name):
+    """Same column names, and compatible value types: a column the model reads
+    as text must not hold booleans or numbers. Integer and boolean are
+    compatible (MySQL stores both as integers)."""
+    if model is None:
+        return False
+    found = {column["name"]: column["type"] for column in inspector.get_columns(name)}
+    if set(found) != {column.name for column in model.columns}:
+        return False
+    for column in model.columns:
+        have, want = _python_type(found[column.name]), _python_type(column.type)
+        if have is None or want is None:
+            continue
+        if not (issubclass(have, want) or issubclass(want, have)):
+            return False
+    return True
+
+
 class DatabaseSchema:
-    latest = 2
+    latest = 3
 
     def __init__(self, logTool, base, engine: Engine, main_service: bool):
         self.logTool = logTool
@@ -232,37 +257,37 @@ class DatabaseSchema:
         "pcf_meta", "callback_outbox", "spending_subscription",
     )
 
-    def legacy_tables_to_replace(self):
-        """Legacy tables that are present and differ from v2. Fails, without
-        changing anything, if one of them holds data."""
+    def tables_to_replace(self, names):
+        """Tables among names that are present but do not have the model's
+        layout, plus every table that references one of them by foreign key
+        (otherwise the drop fails). Fails, without changing anything, if one of
+        them holds data."""
         inspector = sqlalchemy.inspect(self.engine)
         present = set(inspector.get_table_names())
-        replace = []
-        for name in self.LEGACY_V1_TABLES:
-            if name not in present:
-                continue
-            columns = {column["name"] for column in inspector.get_columns(name)}
-            wanted = self.base.metadata.tables.get(name)
-            if wanted is not None and columns == {column.name for column in wanted.columns}:
-                continue  # already the v2 table
+        replace = {name for name in names if name in present
+                   and not table_matches_model(inspector, self.base.metadata.tables.get(name), name)}
+        grown = True
+        while grown:
+            grown = False
+            for name in sorted(present - replace):
+                if any(fk.get("referred_table") in replace for fk in inspector.get_foreign_keys(name)):
+                    replace.add(name)
+                    grown = True
+        for name in sorted(replace):
             with self.engine.connect() as conn:
                 rows = conn.execute(sqlalchemy.text(f"SELECT COUNT(*) FROM {name}")).scalar()
             if rows:
                 self.logTool.log(
                     service="Database",
                     level="error",
-                    message=f"Schema v2: table {name} has {rows} rows in an unknown legacy layout."
-                    " Schema v2 was not applied and the table is unchanged. Back it up, empty it, and start again.",
+                    message=f"Schema upgrade: table {name} has {rows} rows in an outdated layout."
+                    " The upgrade was not applied and the table is unchanged. Back it up, empty it, and start again.",
                 )
                 sys.exit(21)
-            replace.append(name)
-        return replace
+        return sorted(replace)
 
-    def upgrade_to_v2(self):
-        if self.get_version() >= 2:
-            return
-        self.upgrade_msg(2)
-        replace = self.legacy_tables_to_replace()
+    def replace_tables(self, names, create):
+        replace = self.tables_to_replace(names)
         if replace:
             legacy = sqlalchemy.MetaData()
             legacy.reflect(bind=self.engine, only=replace)
@@ -270,12 +295,29 @@ class DatabaseSchema:
             self.logTool.log(
                 service="Database",
                 level="info",
-                message=f"Schema v2: replaced empty legacy tables {sorted(replace)}",
+                message=f"Schema upgrade: replaced empty tables with an outdated layout {replace}",
             )
-        tables = [self.base.metadata.tables[name] for name in self.V2_TABLES]
+        tables = [self.base.metadata.tables[name] for name in create]
         self.base.metadata.create_all(self.engine, tables=tables, checkfirst=True)
+
+    def upgrade_to_v2(self):
+        if self.get_version() >= 2:
+            return
+        self.upgrade_msg(2)
+        self.replace_tables(self.LEGACY_V1_TABLES, self.V2_TABLES)
         self.set_version(2)
+
+    def upgrade_to_v3(self):
+        """Version 2 compared only column names with the legacy tables. The
+        unused October qos_profile has the PCF's column names but booleans
+        where the PCF stores text, so it was kept. Compare types as well."""
+        if self.get_version() >= 3:
+            return
+        self.upgrade_msg(3)
+        self.replace_tables(self.V2_TABLES, self.V2_TABLES)
+        self.set_version(3)
 
     def upgrade_all(self):
         self.upgrade_from_20240603_release_1_0_1()
         self.upgrade_to_v2()
+        self.upgrade_to_v3()
