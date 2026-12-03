@@ -10,6 +10,8 @@ segment = ast.get_source_segment(text, mar)
 assert "digest_username=canonical" in segment
 assert "self.avp(1,digest_username if scheme=='SIP Digest' else private)" in segment
 assert "f'{digest_username}:{realm}:{secret}'" in segment
-assert "if private!=canonical:" in segment
-assert "digest_bootstrap_requires_fixed_voice" in segment
+# One lookup rule (CxRepository.lookup_target): no service_type gate in MAR.
+assert "digest_bootstrap_requires_fixed_voice" not in segment
+assert "service_type" not in segment
+assert "lookup_name_cannot_select_aka" in segment
 print("Cx MAR canonical-identity static checks passed")
