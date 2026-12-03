@@ -9,7 +9,7 @@ from sqlalchemy_utils import create_database, database_exists
 
 
 class DatabaseSchema:
-    latest = 1
+    latest = 2
 
     def __init__(self, logTool, base, engine: Engine, main_service: bool):
         self.logTool = logTool
@@ -213,5 +213,69 @@ class DatabaseSchema:
         self.add_column("subscriber", "serving_vlr_timestamp", "DATETIME")
         self.set_version(1)
 
+    # Tables of pyhss_udr and pyhss_pcf, moved from 5g.db and pcf.db into the
+    # HSS database (schema v2).
+    V2_TABLES = (
+        "udr_schema_version", "udr_5g_slice", "udr_5g_slice_apn", "udr_5g_amf_registration",
+        "udr_5g_smf_registration", "udr_auth_event_dedup", "udr_data_subscriptions",
+        "udr_notify_outbox", "udr_resource_subscriptions", "udr_resource_outbox",
+        "udr_json_resources", "udr_resource_journal", "udr_resource_versions",
+        "udr_journal_clock", "sm_policy_association", "qos_profile", "pcc_rule",
+        "dnn_pcc_rule", "app_session", "pcf_meta", "callback_outbox",
+        "spending_subscription", "policy_association", "policy_audit", "request_dedup",
+    )
+    # Unused models that version 1 code could have created on a new database
+    # (commit e20924c). Eight share a name with a v2 table but not its columns.
+    LEGACY_V1_TABLES = (
+        "fiveg_slice", "fiveg_slice_apn", "fiveg_amf_registration", "fiveg_smf_registration",
+        "app_session", "dnn_pcc_rule", "pcc_rule", "qos_profile", "sm_policy_association",
+        "pcf_meta", "callback_outbox", "spending_subscription",
+    )
+
+    def legacy_tables_to_replace(self):
+        """Legacy tables that are present and differ from v2. Fails, without
+        changing anything, if one of them holds data."""
+        inspector = sqlalchemy.inspect(self.engine)
+        present = set(inspector.get_table_names())
+        replace = []
+        for name in self.LEGACY_V1_TABLES:
+            if name not in present:
+                continue
+            columns = {column["name"] for column in inspector.get_columns(name)}
+            wanted = self.base.metadata.tables.get(name)
+            if wanted is not None and columns == {column.name for column in wanted.columns}:
+                continue  # already the v2 table
+            with self.engine.connect() as conn:
+                rows = conn.execute(sqlalchemy.text(f"SELECT COUNT(*) FROM {name}")).scalar()
+            if rows:
+                self.logTool.log(
+                    service="Database",
+                    level="error",
+                    message=f"Schema v2: table {name} has {rows} rows in an unknown legacy layout."
+                    " Schema v2 was not applied and the table is unchanged. Back it up, empty it, and start again.",
+                )
+                sys.exit(21)
+            replace.append(name)
+        return replace
+
+    def upgrade_to_v2(self):
+        if self.get_version() >= 2:
+            return
+        self.upgrade_msg(2)
+        replace = self.legacy_tables_to_replace()
+        if replace:
+            legacy = sqlalchemy.MetaData()
+            legacy.reflect(bind=self.engine, only=replace)
+            legacy.drop_all(bind=self.engine)  # ordered by foreign keys
+            self.logTool.log(
+                service="Database",
+                level="info",
+                message=f"Schema v2: replaced empty legacy tables {sorted(replace)}",
+            )
+        tables = [self.base.metadata.tables[name] for name in self.V2_TABLES]
+        self.base.metadata.create_all(self.engine, tables=tables, checkfirst=True)
+        self.set_version(2)
+
     def upgrade_all(self):
         self.upgrade_from_20240603_release_1_0_1()
+        self.upgrade_to_v2()

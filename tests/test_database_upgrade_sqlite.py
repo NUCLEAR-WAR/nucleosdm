@@ -133,3 +133,45 @@ def test_sqlite_unsupported_1_0_0(tmpdir, monkeypatch):
     with pytest.raises(SystemExit) as e:
         Database(LogTool(config), main_service=True)
     assert e.value.code == 20
+
+
+def add_legacy_5g_tables(rows=False):
+    """Tables that version 1 code (commit e20924c) created on a new database:
+    unused, and qos_profile with other columns than the PCF table."""
+    conn = sqlite3.connect(test_db)
+    conn.executescript(
+        "CREATE TABLE fiveg_slice (subscriber_id INTEGER NOT NULL, sst INTEGER NOT NULL,"
+        " sd VARCHAR(6) NOT NULL, is_default BOOLEAN NOT NULL, PRIMARY KEY (subscriber_id, sst, sd));"
+        "CREATE TABLE qos_profile (id INTEGER NOT NULL, reference VARCHAR(128) NOT NULL,"
+        " five_qi INTEGER NOT NULL, enabled BOOLEAN NOT NULL, PRIMARY KEY (id), UNIQUE (reference));"
+    )
+    if rows:
+        conn.execute("INSERT INTO qos_profile (id, reference, five_qi, enabled) VALUES (1, 'voice', 1, 1)")
+    conn.commit()
+    conn.close()
+
+
+def test_sqlite_upgrade_replaces_empty_legacy_5g_tables(tmpdir, monkeypatch):
+    monkeypatch.setitem(config["database"], "database", test_db)
+    sqlite_import("20240125_release_1.0.1.sql")
+    add_legacy_5g_tables()
+
+    db = Database(LogTool(config), main_service=True)
+    db.engine.dispose()
+
+    sqlite_dump_and_compare_with_latest(tmpdir)
+
+
+def test_sqlite_upgrade_keeps_legacy_5g_table_with_rows(tmpdir, monkeypatch):
+    monkeypatch.setitem(config["database"], "database", test_db)
+    sqlite_import("20240125_release_1.0.1.sql")
+    add_legacy_5g_tables(rows=True)
+
+    with pytest.raises(SystemExit) as e:
+        Database(LogTool(config), main_service=True)
+    assert e.value.code == 21
+
+    conn = sqlite3.connect(test_db)
+    assert conn.execute("SELECT reference FROM qos_profile").fetchall() == [("voice",)]
+    assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='fiveg_slice'").fetchone() == (1,)
+    conn.close()

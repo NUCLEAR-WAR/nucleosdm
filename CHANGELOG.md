@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hss.enabled_diameter_applications` limits the Diameter applications that are answered; others get `DIAMETER_APPLICATION_UNSUPPORTED`. Unset keeps the previous behaviour.
 - K, OPc, XRES and KASME are no longer written to the debug log, and logged database records have their key fields redacted.
 
+### Changed
+
+- Database schema version 2: the tables of the 5G UDR and the PCF (formerly the separate SQLite files `5g.db` and `pcf.db` of `pyhss_udr` and `pyhss_pcf`) are part of the HSS database, with their names and columns unchanged, so that every element reads one source. Epoch-second columns are `DOUBLE`, JSON columns `MEDIUMTEXT` on MySQL/MariaDB. They replace twelve unused models added in October (`fiveg_*`, and PCF tables with other columns under the same names). The upgrade replaces such tables when they are empty; if one holds rows it stops with exit code 21, leaving the table and the database at version 1.
+
 ### Fixed
 
 - Cx: a request with an AVP that is not in the command's ABNF (TS 29.229 V19.1.0 6.1) and has the M-bit set is answered with `DIAMETER_AVP_UNSUPPORTED` and that AVP in Failed-AVP (RFC 6733 7.1.5); before, it was ignored. Such AVPs without the M-bit are still ignored. The log names the AVP code.

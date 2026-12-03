@@ -12,6 +12,16 @@ If REST isn't your jam and you instead want to interact directly with Python,
 `database.py` can be imported into your project and contains all the same hooks
 as the API.
 
+## 5G UDR and PCF tables
+
+Since schema version 2 the HSS database also holds the data of the 5G UDR
+(`udr_*` tables) and the PCF (`sm_policy_association`, `app_session`,
+`qos_profile`, `pcc_rule`, `dnn_pcc_rule`, `policy_association`,
+`policy_audit`, `request_dedup`, `callback_outbox`, `spending_subscription`,
+`pcf_meta`), with the table and column names those services used in their
+own SQLite files. Existing `5g.db` and `pcf.db` files are copied into the
+HSS database with `tools/migrate_5g_sqlite.py`.
+
 ## Changing the Database Schema
 
 PyHSS automatically upgrades database schemas that were created with PyHSS

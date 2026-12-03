@@ -8,6 +8,8 @@ from typing import Optional
 
 import sqlalchemy
 from sqlalchemy import Column, Integer, String, MetaData, Table, Boolean, ForeignKey, select, UniqueConstraint, DateTime, BigInteger, Text, DateTime, Float
+from sqlalchemy import CHAR, CheckConstraint, Double, ForeignKeyConstraint, Index, LargeBinary
+from sqlalchemy.dialects.mysql import MEDIUMBLOB, MEDIUMTEXT
 from sqlalchemy import create_engine
 from sqlalchemy.sql import desc, func
 from sqlalchemy.orm import sessionmaker, relationship, Session, class_mapper
@@ -93,107 +95,220 @@ class APN(Base):
     operation_logs = relationship("APN_OPERATION_LOG", back_populates="apn")
 
 
-# 5G / UDR / PCF extension models.  These deliberately use only portable
-# SQLAlchemy column types so they work with every SQL backend supported by PyHSS.
-class FIVEG_SLICE(Base):
-    __tablename__ = 'fiveg_slice'
-    subscriber_id = Column(Integer, ForeignKey('subscriber.subscriber_id', ondelete='CASCADE'), primary_key=True)
-    sst = Column(Integer, primary_key=True)
-    sd = Column(String(6), primary_key=True, default='')
-    is_default = Column(Boolean, nullable=False, default=False)
+# 5G UDR and PCF data, kept in the HSS database so that every element reads
+# one source. Table and column names are those of pyhss_udr and pyhss_pcf
+# (formerly 5g.db and pcf.db, see tools/migrate_5g_sqlite.py). Epoch-second
+# columns are DOUBLE: a MySQL FLOAT keeps only about 7 significant digits.
+JSON_TEXT = Text().with_variant(MEDIUMTEXT(), 'mysql', 'mariadb')
+EPOCH = Double()
 
-class FIVEG_SLICE_APN(Base):
-    __tablename__ = 'fiveg_slice_apn'
-    subscriber_id = Column(Integer, ForeignKey('subscriber.subscriber_id', ondelete='CASCADE'), primary_key=True)
-    sst = Column(Integer, primary_key=True)
-    sd = Column(String(6), primary_key=True, default='')
-    apn_id = Column(Integer, ForeignKey('apn.apn_id', ondelete='CASCADE'), primary_key=True)
-    is_default = Column(Boolean, nullable=False, default=False)
-    session_ambr_ul = Column(BigInteger)
-    session_ambr_dl = Column(BigInteger)
-    five_qi = Column(Integer)
-    priority_level = Column(Integer)
-    arp_priority = Column(Integer)
-    preemption_capability = Column(Boolean)
-    preemption_vulnerability = Column(Boolean)
-    pdu_session_type = Column(String(16))
-    ssc_mode = Column(Integer)
+class UDR_SCHEMA_VERSION(Base):
+    __tablename__ = 'udr_schema_version'
+    id = Column(Integer, primary_key=True)
+    version = Column(Integer, nullable=False)
 
-class FIVEG_AMF_REGISTRATION(Base):
-    __tablename__ = 'fiveg_amf_registration'
-    subscriber_id = Column(Integer, ForeignKey('subscriber.subscriber_id', ondelete='CASCADE'), primary_key=True)
-    amf_instance_id = Column(String(64), nullable=False)
-    dereg_callback_uri = Column(String(1024))
+class UDR_5G_SLICE(Base):
+    __tablename__ = 'udr_5g_slice'
+    imsi = Column(String(64), primary_key=True)
+    sst = Column(Integer, primary_key=True, autoincrement=False)
+    sd = Column(String(6), primary_key=True, default='', server_default='')
+    is_default = Column(Integer, nullable=False, default=0, server_default='0')
+    __table_args__ = (CheckConstraint('sst BETWEEN 0 AND 255', name='ck_udr_5g_slice_sst'),
+                      CheckConstraint('is_default IN (0,1)', name='ck_udr_5g_slice_default'))
+
+class UDR_5G_SLICE_APN(Base):
+    __tablename__ = 'udr_5g_slice_apn'
+    imsi = Column(String(64), primary_key=True)
+    sst = Column(Integer, primary_key=True, autoincrement=False)
+    sd = Column(String(6), primary_key=True, default='', server_default='')
+    apn_id = Column(Integer, primary_key=True, autoincrement=False)
+    is_default = Column(Integer, nullable=False, default=0, server_default='0')
+    session_ambr_ul = Column(BigInteger); session_ambr_dl = Column(BigInteger)
+    five_qi = Column(Integer); priority_level = Column(Integer); arp_priority = Column(Integer)
+    preemption_capability = Column(String(32)); preemption_vulnerability = Column(String(32))
+    pdu_session_type = Column(String(16)); ssc_mode = Column(Integer)
+    __table_args__ = (ForeignKeyConstraint(['imsi','sst','sd'], ['udr_5g_slice.imsi','udr_5g_slice.sst','udr_5g_slice.sd'], ondelete='CASCADE'),
+                      CheckConstraint('is_default IN (0,1)', name='ck_udr_5g_slice_apn_default'))
+
+class UDR_5G_AMF_REGISTRATION(Base):
+    __tablename__ = 'udr_5g_amf_registration'
+    imsi = Column(String(64), primary_key=True)
+    amf_instance_id = Column(String(255), nullable=False); dereg_callback_uri = Column(String(1024))
     guami_mcc = Column(String(3)); guami_mnc = Column(String(3)); guami_amf_id = Column(String(16))
     rat_type = Column(String(32)); access_type = Column(String(32)); pei = Column(String(128))
     last_mcc = Column(String(3)); last_mnc = Column(String(3)); last_tac = Column(String(16))
     last_nr_cell_id = Column(String(64)); last_gnb_id = Column(String(64))
-    raw_json = Column(Text, nullable=False, default='{}')
-    registered_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    raw_json = Column(JSON_TEXT, nullable=False)
+    registered_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now())
 
-class FIVEG_SMF_REGISTRATION(Base):
-    __tablename__ = 'fiveg_smf_registration'
-    subscriber_id = Column(Integer, ForeignKey('subscriber.subscriber_id', ondelete='CASCADE'), primary_key=True)
-    pdu_session_id = Column(Integer, primary_key=True)
-    smf_instance_id = Column(String(64), nullable=False)
-    dnn = Column(String(100)); sst = Column(Integer); sd = Column(String(6)); plmn_mcc = Column(String(3)); plmn_mnc = Column(String(3))
-    access_type = Column(String(32)); raw_json = Column(Text, nullable=False, default='{}')
-    registered_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+class UDR_5G_SMF_REGISTRATION(Base):
+    __tablename__ = 'udr_5g_smf_registration'
+    imsi = Column(String(64), primary_key=True)
+    pdu_session_id = Column(Integer, primary_key=True, autoincrement=False)
+    smf_instance_id = Column(String(255), nullable=False)
+    dnn = Column(String(100)); sst = Column(Integer); sd = Column(String(6))
+    plmn_mcc = Column(String(3)); plmn_mnc = Column(String(3)); access_type = Column(String(32))
+    raw_json = Column(JSON_TEXT, nullable=False)
+    registered_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (Index('idx_udr_5g_smf_imsi', 'imsi'),)
+
+class UDR_AUTH_EVENT_DEDUP(Base):
+    # Already created by pyhss_udr's MySQL backend with exactly these types.
+    __tablename__ = 'udr_auth_event_dedup'
+    imsi = Column(String(18), primary_key=True)
+    event_id = Column(CHAR(64), primary_key=True)
+
+class UDR_DATA_SUBSCRIPTIONS(Base):
+    __tablename__ = 'udr_data_subscriptions'
+    id = Column(String(255), primary_key=True); owner = Column(String(255))
+    request_json = Column(JSON_TEXT, nullable=False); snapshots = Column(JSON_TEXT, nullable=False)
+    expiry = Column(EPOCH, nullable=False)
+    consumer_type = Column(String(32), nullable=False, default='PCF', server_default='PCF')
+    journal_cursor = Column(BigInteger, nullable=False, default=0, server_default='0')
+
+class UDR_NOTIFY_OUTBOX(Base):
+    __tablename__ = 'udr_notify_outbox'
+    id = Column(Integer, primary_key=True)
+    subscription_id = Column(String(255), nullable=False); target = Column(String(1024), nullable=False)
+    payload = Column(JSON_TEXT, nullable=False); due = Column(EPOCH, nullable=False)
+    status = Column(String(16), nullable=False, default='pending', server_default='pending')
+    attempts = Column(Integer, nullable=False, default=0, server_default='0')
+    lease_until = Column(EPOCH); lease_token = Column(String(64)); last_error = Column(Text)
+
+class UDR_RESOURCE_SUBSCRIPTIONS(Base):
+    __tablename__ = 'udr_resource_subscriptions'
+    id = Column(String(255), primary_key=True); collection = Column(String(255), nullable=False)
+    owner = Column(String(255)); consumer = Column(String(255), nullable=False)
+    request_json = Column(JSON_TEXT, nullable=False); snapshots = Column(JSON_TEXT, nullable=False)
+    expiry = Column(EPOCH, nullable=False)
+    journal_cursor = Column(BigInteger, nullable=False, default=0, server_default='0')
+
+class UDR_RESOURCE_OUTBOX(Base):
+    __tablename__ = 'udr_resource_outbox'
+    id = Column(Integer, primary_key=True)
+    sub_id = Column(String(255), nullable=False); target = Column(String(1024), nullable=False)
+    payload = Column(JSON_TEXT, nullable=False); callback = Column(String(1024), nullable=False)
+    consumer = Column(String(255), nullable=False)
+    status = Column(String(16), nullable=False, default='pending', server_default='pending')
+    attempts = Column(Integer, nullable=False, default=0, server_default='0')
+    due = Column(EPOCH, nullable=False); lease_until = Column(EPOCH); lease_token = Column(String(64)); last_error = Column(Text)
+
+class UDR_JSON_RESOURCES(Base):
+    __tablename__ = 'udr_json_resources'
+    uri = Column(String(512), primary_key=True); dataset = Column(String(128), nullable=False)
+    value_json = Column(JSON_TEXT, nullable=False)
+    revision = Column(BigInteger, nullable=False, default=1, server_default='1')
+    updated = Column(EPOCH, nullable=False)
+    __table_args__ = (Index('udr_json_dataset', 'dataset', 'uri'),)
+
+class UDR_RESOURCE_JOURNAL(Base):
+    __tablename__ = 'udr_resource_journal'
+    id = Column(BigInteger().with_variant(Integer(), 'sqlite'), primary_key=True)
+    uri = Column(String(512), nullable=False); old_json = Column(JSON_TEXT); new_json = Column(JSON_TEXT)
+    created = Column(EPOCH, nullable=False)
+
+class UDR_RESOURCE_VERSIONS(Base):
+    __tablename__ = 'udr_resource_versions'
+    uri = Column(String(512), primary_key=True); revision = Column(BigInteger, nullable=False)
+
+class UDR_JOURNAL_CLOCK(Base):
+    __tablename__ = 'udr_journal_clock'
+    singleton = Column(Integer, primary_key=True, autoincrement=False)
+    last_id = Column(BigInteger, nullable=False)
+    __table_args__ = (CheckConstraint('singleton=1', name='ck_udr_journal_clock_singleton'),)
+
+class SM_POLICY_ASSOCIATION(Base):
+    __tablename__ = 'sm_policy_association'
+    id = Column(Integer, primary_key=True)
+    policy_id = Column(String(128), unique=True, nullable=False); supi = Column(String(64), nullable=False)
+    pdu_session_id = Column(Integer, nullable=False); dnn = Column(String(100), nullable=False)
+    sst = Column(Integer, nullable=False); sd = Column(String(6)); ue_ipv4 = Column(String(64))
+    notification_uri = Column(String(1024), nullable=False); serving_nf_id = Column(String(255))
+    access_type = Column(String(32)); rat_type = Column(String(32))
+    request_json = Column(JSON_TEXT, nullable=False); decision_json = Column(JSON_TEXT, nullable=False)
+    created_at = Column(BigInteger, nullable=False); updated_at = Column(BigInteger, nullable=False)
+    owner_nf = Column(String(255))
+    __table_args__ = (UniqueConstraint('supi', 'pdu_session_id', name='uq_sm_policy_supi_pdu'),
+                      Index('idx_sm_policy_ipv4', 'ue_ipv4'))
 
 class QOS_PROFILE(Base):
     __tablename__ = 'qos_profile'
     id = Column(Integer, primary_key=True)
     reference = Column(String(128), unique=True, nullable=False)
-    five_qi = Column(Integer, nullable=False); priority_level = Column(Integer); five_qi_priority_level = Column(Integer)
-    preempt_cap = Column(Boolean, nullable=False, default=False); preempt_vuln = Column(Boolean, nullable=False, default=True)
-    enabled = Column(Boolean, nullable=False, default=True)
+    five_qi = Column(Integer, nullable=False); priority_level = Column(Integer, nullable=False)
+    preempt_cap = Column(String(32), nullable=False); preempt_vuln = Column(String(32), nullable=False)
+    enabled = Column(Integer, nullable=False, default=1, server_default='1')
+    five_qi_priority_level = Column(Integer)
 
 class PCC_RULE(Base):
     __tablename__ = 'pcc_rule'
     id = Column(Integer, primary_key=True); name = Column(String(128), unique=True, nullable=False)
-    qos_profile_id = Column(Integer, ForeignKey('qos_profile.id', ondelete='RESTRICT'), nullable=False)
-    precedence = Column(Integer, nullable=False, default=100)
+    qos_profile_id = Column(Integer, ForeignKey('qos_profile.id'), nullable=False)
+    precedence = Column(Integer, nullable=False, default=100, server_default='100')
     maxbr_ul = Column(String(32)); maxbr_dl = Column(String(32)); gbr_ul = Column(String(32)); gbr_dl = Column(String(32))
-    enabled = Column(Boolean, nullable=False, default=True)
+    enabled = Column(Integer, nullable=False, default=1, server_default='1')
 
 class DNN_PCC_RULE(Base):
     __tablename__ = 'dnn_pcc_rule'
     id = Column(Integer, primary_key=True)
-    apn_id = Column(Integer, ForeignKey('apn.apn_id', ondelete='CASCADE'), nullable=False)
-    sst = Column(Integer, nullable=False); sd = Column(String(6), nullable=False, default='')
-    pcc_rule_id = Column(Integer, ForeignKey('pcc_rule.id', ondelete='CASCADE'), nullable=False)
-    __table_args__ = (UniqueConstraint('apn_id','sst','sd','pcc_rule_id', name='uq_dnn_pcc_rule'),)
-
-class SM_POLICY_ASSOCIATION(Base):
-    __tablename__ = 'sm_policy_association'
-    policy_id = Column(String(64), primary_key=True); supi = Column(String(64), nullable=False); gpsi = Column(String(64))
-    pdu_session_id = Column(Integer, nullable=False); dnn = Column(String(100), nullable=False); sst = Column(Integer, nullable=False); sd = Column(String(6))
-    ue_ipv4 = Column(String(64)); notification_uri = Column(String(1024), nullable=False); serving_nf_id = Column(String(64))
-    access_type = Column(String(32)); rat_type = Column(String(32)); owner_nf = Column(String(128))
-    request_json = Column(Text, nullable=False); decision_json = Column(Text, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now()); updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    __table_args__ = (UniqueConstraint('supi','pdu_session_id', name='uq_sm_policy_supi_pdu'),)
+    dnn = Column(String(100), nullable=False); sst = Column(Integer, nullable=False); sd = Column(String(6))
+    pcc_rule_id = Column(Integer, ForeignKey('pcc_rule.id'), nullable=False)
+    __table_args__ = (UniqueConstraint('dnn', 'sst', 'sd', 'pcc_rule_id', name='uq_dnn_pcc_rule'),)
 
 class APP_SESSION(Base):
     __tablename__ = 'app_session'
-    app_session_id = Column(String(64), primary_key=True); policy_id = Column(String(64), ForeignKey('sm_policy_association.policy_id', ondelete='CASCADE'), nullable=False)
-    ue_ipv4 = Column(String(64)); dnn = Column(String(100)); qos_reference = Column(String(128)); owner_nf = Column(String(128))
-    request_json = Column(Text, nullable=False); decision_json = Column(Text, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now()); updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    id = Column(Integer, primary_key=True)
+    app_session_id = Column(String(128), unique=True, nullable=False); policy_id = Column(String(128), nullable=False)
+    ue_ipv4 = Column(String(64), nullable=False); dnn = Column(String(100), nullable=False)
+    qos_reference = Column(String(128), nullable=False)
+    request_json = Column(JSON_TEXT, nullable=False); decision_json = Column(JSON_TEXT, nullable=False)
+    created_at = Column(BigInteger, nullable=False); updated_at = Column(BigInteger, nullable=False)
+    owner_nf = Column(String(255))
 
 class PCF_META(Base):
-    __tablename__ = 'pcf_meta'; key = Column(String(128), primary_key=True); value = Column(Text, nullable=False)
+    __tablename__ = 'pcf_meta'
+    key = Column(String(128), primary_key=True); value = Column(Text, nullable=False)
 
 class CALLBACK_OUTBOX(Base):
     __tablename__ = 'callback_outbox'
-    id = Column(Integer, primary_key=True); target = Column(String(1024), nullable=False); nf_type = Column(String(32)); service = Column(String(128))
-    payload = Column(Text, nullable=False); attempts = Column(Integer, nullable=False, default=0); due = Column(Float, nullable=False, default=0); last_error = Column(String(1024))
+    id = Column(Integer, primary_key=True)
+    target = Column(String(1024), nullable=False); nf_type = Column(String(32), nullable=False)
+    service = Column(String(128), nullable=False); payload = Column(JSON_TEXT, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0, server_default='0')
+    due = Column(EPOCH, nullable=False); last_error = Column(Text)
+    resource_kind = Column(String(64)); resource_id = Column(String(255)); callback = Column(String(1024))
+    status = Column(String(16), nullable=False, default='pending', server_default='pending')
+    lease_until = Column(EPOCH); lease_token = Column(String(64))
+    max_attempts = Column(Integer, nullable=False, default=8, server_default='8')
 
 class SPENDING_SUBSCRIPTION(Base):
     __tablename__ = 'spending_subscription'
-    supi = Column(String(64), primary_key=True); location = Column(String(1024), nullable=False); notif_id = Column(String(128)); status_json = Column(Text, nullable=False, default='{}')
+    supi = Column(String(64), primary_key=True); location = Column(String(1024), nullable=False)
+    notif_id = Column(String(255), nullable=False); status_json = Column(JSON_TEXT, nullable=False)
+
+class POLICY_ASSOCIATION(Base):
+    __tablename__ = 'policy_association'
+    kind = Column(String(32), primary_key=True); resource_id = Column(String(255), primary_key=True)
+    supi = Column(String(64), nullable=False); owner_nf = Column(String(255))
+    request_json = Column(JSON_TEXT, nullable=False); decision_json = Column(JSON_TEXT, nullable=False)
+    revision = Column(Integer, nullable=False, default=1, server_default='1')
+    updated_at = Column(EPOCH, nullable=False)
+    __table_args__ = (Index('idx_policy_supi', 'kind', 'supi'),)
+
+class POLICY_AUDIT(Base):
+    __tablename__ = 'policy_audit'
+    id = Column(Integer, primary_key=True)
+    resource_kind = Column(String(32)); resource_id = Column(String(255))
+    operation = Column(String(64), nullable=False); created_at = Column(EPOCH, nullable=False)
+
+class REQUEST_DEDUP(Base):
+    __tablename__ = 'request_dedup'
+    identity = Column(String(255), primary_key=True); fingerprint = Column(String(128), nullable=False)
+    status = Column(Integer, nullable=False); headers = Column(Text, nullable=False)
+    body = Column(LargeBinary().with_variant(MEDIUMBLOB(), 'mysql', 'mariadb'), nullable=False)
+    expires = Column(EPOCH, nullable=False); resource_path = Column(String(1024), nullable=False)
 
 class AUC(Base):
     __tablename__ = 'auc'
