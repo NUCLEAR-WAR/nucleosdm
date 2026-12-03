@@ -28,7 +28,8 @@ def test_native_service_and_cx_are_provisioned_atomically_and_digest_bootstrap_i
     ims=result_data['ims_subscriber'];profile=ims['cx']
     private=payload['subscriber']['imsi']+'@'+REALM;lookup='+'+payload['subscriber']['msisdn']+'@'+REALM;public='sip:'+lookup
     assert profile['provisioning']['private_identity']==private
-    assert profile['digest_identity_aliases'][lookup]==private
+    # The lookup name is derived from the public identity, not stored.
+    assert profile['digest_identity_aliases']=={}
     assert 'ki' not in result_data['auc']
     avps,_=request(d,300,private=lookup,public=public);assert result(d,avps)==('experimental',2001)
     avps,_=mar(d,lookup,public,'SIP Digest');assert result(d,avps)==('base',2001)
@@ -203,7 +204,7 @@ def test_real_api_routes_create_ims_and_cx_and_respect_provisioning_key(api_clie
     assert response.status_code==200,response.get_json()
     ident=response.get_json()['ims_subscriber']['ims_subscriber_id']
     response=client.get('/ims_subscriber/'+str(ident))
-    assert response.status_code==200 and response.get_json()['cx']['digest_identity_aliases']
+    assert response.status_code==200 and response.get_json()['cx']['digest_identity_aliases']=={}
     monkeypatch.setattr(module,'lockProvisioning',True)
     monkeypatch.setitem(config['hss'],'provisioning_key',secrets.token_hex(16))
     response=client.put('/provisioning/subscriber/',json=bundle(d))

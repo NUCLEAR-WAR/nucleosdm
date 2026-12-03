@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cx: a Server-Assignment-Request that names a SIP Digest lookup name instead of the private identity is answered with `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` also when the lookup name is derived from the public identity and not stored as an alias. `tools/diagnose_cx.py` reports such a name as `digest_lookup_alias` with its authentication identity.
 - Cx: a private identity that is not provisioned is answered with `DIAMETER_ERROR_USER_UNKNOWN` again, also when the public identity of the request exists; `DIAMETER_ERROR_IDENTITIES_DONT_MATCH` is kept for identities that exist and belong to different users (3GPP TS 29.228 6.1.1.1).
 - Cx: a subscriber whose only registration record is the legacy one (S-CSCF name and timestamp, no Cx state yet) was reported as registered with every private identity of the registration set. Exactly one is named now, so PPR and RTR are no longer offered for identities that never registered.
 - Cx: a Push-Profile-Answer with `DIAMETER_ERROR_USER_UNKNOWN` removes the private identity from the registered identities of its registration set (`hss.cx.reconcile_ppr_user_unknown`, default `true`), and the API reports `not_registered_at_scscf`.

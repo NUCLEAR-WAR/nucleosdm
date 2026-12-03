@@ -245,9 +245,12 @@ class CxService:
                 _,definition=self.repo.find(private,'private',c)
             publics=[p['identity'] for p in definition['public_identities'] if private_key(private) in p['private_identities']]
         profiles=[self.repo.resolve(p,private,canonical_private=True) for p in publics]
-        if private and any(private_key(private) in p['definition'].get('digest_identity_aliases',{}) for p in profiles):
+        if private and any(private_key(private) in p['definition'].get('digest_identity_aliases',{})
+                or p['requested_private']!=p['canonical_private'] for p in profiles):
             # MAA identifies the real authentication IMPI. A bootstrap lookup
             # name must not become a successful registration's private identity.
+            # This holds for a stored alias and for a lookup name derived from
+            # the public identity alike.
             raise CxError(5002)
         # Optional restoration/wildcard features are not negotiated or silently applied.
         if self.values(avps,634,VENDOR) or self.values(avps,639,VENDOR) or self.integer(avps,655,default=0):raise CxError(5011)

@@ -51,7 +51,9 @@ def diagnose(engine,private=None,public=None,ifc_report=False):
             if 'public' in found and 'private' not in found:
                 try:
                     profile=repo.resolve(public,private,c)
-                    if private_key(private) in profile['definition'].get('digest_identity_aliases',{}):
+                    # A lookup name is either a stored alias or derived from the
+                    # public identity; in both cases it resolves to another IMPI.
+                    if profile['canonical_private']!=profile['requested_private']:
                         found['private']=(profile['record'],profile['definition'])
                         report['private_identity']={'status':'found','role':'digest_lookup_alias',
                             'ims_subscriber_id':profile['record']['ims_subscriber_id']}
@@ -62,7 +64,7 @@ def diagnose(engine,private=None,public=None,ifc_report=False):
                     report['identity_association']='valid'
                     report['authentication_scheme']=repo.authentication_scheme(profile)
                     report['allowed_authentication_schemes']=repo.authentication_schemes(profile)
-                    report['digest_authentication_identity']=profile['definition'].get('digest_identity_aliases',{}).get(profile['private'],profile['private'])
+                    report['digest_authentication_identity']=profile.get('canonical_private') or profile['private']
                     subscriber=c.execute(select(repo.sub.c.subscriber_id,repo.sub.c.auc_id,repo.sub.c.enabled)
                         .where(repo.sub.c.imsi==profile['record']['imsi'])).mappings().first()
                     if subscriber is None:report['native_credential_link']='subscriber_not_found'

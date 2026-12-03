@@ -14,7 +14,11 @@ def provision(d):
     svc=CxProvisioning(d.database,config);payload=bundle(d)
     ims=svc.create_service(payload)['ims_subscriber'];definition=ims['cx']
     private=definition['provisioning']['private_identity']
-    lookup=next(x for x in definition['digest_identity_aliases'] if x.startswith('+'))
+    # The lookup name is no longer stored in digest_identity_aliases. It is
+    # the user part of the provisioned public identity, which the repository
+    # accepts for a fixed SIP Digest profile with one Digest owner.
+    assert not definition['digest_identity_aliases']
+    lookup='+'+payload['subscriber']['msisdn']+'@'+REALM
     return svc,ims,private,lookup,'sip:'+lookup
 
 def stored(repo):
