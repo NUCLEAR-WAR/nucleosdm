@@ -86,13 +86,15 @@ class RedisMessaging:
             redis_failure('sendMessage')
             return ''
 
-    def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricInflux: dict={}, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=time.time_ns(), metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
+    def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricInflux: dict={}, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=None, metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
         """
         Stores a prometheus metric in a format readable by the metric service.
         """
         if not isinstance(metricValue, (int, float)):
             return 'Invalid Argument: metricValue must be a digit'
         metricValue = float(metricValue)
+        if metricTimestamp is None:
+            metricTimestamp = time.time_ns()
         prometheusMetricBody = json.dumps([{
         'serviceName': serviceName,
         'timestamp': metricTimestamp,
