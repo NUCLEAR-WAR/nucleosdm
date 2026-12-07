@@ -8,6 +8,7 @@ from sqlalchemy import select,delete
 from sqlalchemy.orm import Session
 from cx_repository import CxRepository,private_key,public_key,validate_provisioned_public_uri
 from database import IMS_SUBSCRIBER,SUBSCRIBER,AUC
+from utils import validate_imsi,InvalidIMSI
 
 class ProvisioningConflict(ValueError):pass
 
@@ -93,10 +94,31 @@ class CxProvisioning:
             # aliases below are metadata, not indexed authentication IMPIs.
             for identity in ('sip:'+number+'@'+realm,'tel:'+number):
                 public.append({'identity':identity,'set_id':set_id})
-        private_public='sip:'+primary
-        if mode in ('aka','dual') and not any(item['identity']==private_public for item in public):
+        # The barred Temporary Public User Identity (TS 23.003 13.4B, derived
+        # per 13.3) exists only for a USIM-only IMS registration: per 13.4B it
+        # is derived "if there is no ISIM application to host the Public User
+        # Identity". The UE has no explicit IMPU, so it registers with
+        # sip:<IMSI>@home-domain - the SIP form of the 13.3 IMSI-derived IMPI -
+        # and learns its real IMPUs from the P-Associated-URI in the 200 OK
+        # (TS 24.229). It is derived from the IMSI, never from the IMPI (an NAI
+        # authentication name, TS 23.228). A subscriber with an explicit Private
+        # Identity - an ISIM, or an AKA/Digest line that registers with its
+        # telephone number as From/To - carries explicit Public Identities and
+        # has no temporary IMPU, so none is fabricated. The signal is the
+        # IMSI-derived default IMPI, not merely the AKA scheme.
+        imsi_derived_impi=not bool(policy.get('private_identity') or meta.get('custom_private_identity'))
+        # 13.4B derivation is defined only for a real IMSI, so when we are about
+        # to derive from it, hold the key to the one IMSI rule the repo already
+        # owns (utils.validate_imsi, TS 23.003 2.2: 6-15 digits; no MCC/MNC
+        # allow-list, so the 001/01 test range passes). A non-IMSI AKA identity
+        # must carry an explicit private_identity and takes neither branch.
+        if mode in ('aka','dual') and imsi_derived_impi:
+            try:validate_imsi(key)
+            except InvalidIMSI:raise ValueError('AKA subscriber with an IMSI-derived default IMPI requires a valid IMSI (TS 23.003 2.2); provision an explicit private_identity for a non-IMSI AKA identity')
+        private_public='sip:'+private_key(key+'@'+realm) if mode in ('aka','dual') and imsi_derived_impi else None
+        if private_public and not any(item['identity']==private_public for item in public):
             public.append({'identity':private_public,'set_id':set_id,'barred':policy.get('bar_private_impu',meta.get('bar_private_impu',True))})
-        elif mode in ('aka','dual') and 'bar_private_impu' in policy:
+        elif private_public and 'bar_private_impu' in policy:
             next(item for item in public if item['identity']==private_public)['barred']=policy['bar_private_impu']
         private=list(dict.fromkeys(private))
         for item in public:item['private_identities']=list(private)
