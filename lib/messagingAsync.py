@@ -73,13 +73,15 @@ class RedisMessagingAsync:
             redis_failure('sendBulkMessage')
             return ''
 
-    async def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=time.time_ns(), metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
+    async def sendMetric(self, serviceName: str, metricName: str, metricType: str, metricAction: str, metricValue: float, metricHelp: str='', metricLabels: list=[], metricTimestamp: int=None, metricExpiry: int=None, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common') -> str:
         """
         Stores a prometheus metric in a format readable by the metric service, asynchronously.
         """
         if not isinstance(metricValue, (int, float)):
             return 'Invalid Argument: metricValue must be a digit'
         metricValue = float(metricValue)
+        if metricTimestamp is None:
+            metricTimestamp = time.time_ns()
         prometheusMetricBody = json.dumps([{
         'serviceName': serviceName,
         'timestamp': metricTimestamp,
@@ -96,11 +98,14 @@ class RedisMessagingAsync:
         metricQueueName = await(self.handlePrefix(key=metricQueueName, usePrefix=usePrefix, prefixHostname=prefixHostname, prefixServiceName=prefixServiceName))
         
         try:
+            # Queue both commands and run them as one transaction. Executing
+            # each command on its own left an empty pipeline for the final
+            # execute(), whose [] result failed to unpack on every metric.
             async with self.redisClient.pipeline(transaction=True) as redisPipe:
-                await(redisPipe.rpush(metricQueueName, prometheusMetricBody).execute())
+                redisPipe.rpush(metricQueueName, prometheusMetricBody)
                 if metricExpiry is not None:
-                    await(redisPipe.expire(metricQueueName, metricExpiry).execute())
-                    sendMetricResult, expireKeyResult = await redisPipe.execute()
+                    redisPipe.expire(metricQueueName, metricExpiry)
+                await redisPipe.execute()
             return f'Succesfully stored metric called: {metricName}, with value of: {metricType}'
         except Exception as e:
             redis_failure('sendMetric')
@@ -118,7 +123,7 @@ class RedisMessagingAsync:
                 await redisPipe.rpush(logQueueName, logMessage)
                 if logExpiry is not None:
                     await redisPipe.expire(logQueueName, logExpiry)
-                sendMessageResult, expireKeyResult = await redisPipe.execute()
+                await redisPipe.execute()
             return f'{message} stored in {logQueueName} successfully.'
         except Exception as e:
             redis_failure('sendLogMessage')
