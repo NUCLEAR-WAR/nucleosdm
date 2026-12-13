@@ -2595,6 +2595,46 @@ class ProvisionCxLiveIfc(Resource):
             current_app.logger.exception('[CxLiveIFC] save failed')
             return {'status':'internal_error'},500
 
+@ns_provisioning.route('/psi/')
+class ProvisionPsi(Resource):
+    """Public Service Identities hosted directly at an AS (TS 23.228 5.7.1,
+    TS 29.228 6.1.4.1 step 2): distinct or wildcarded (TS 23.003 13.5).
+    GET lists them (?psi= one), PUT provisions or replaces one from
+    {"psi","as_name","activated"}, DELETE ?psi= removes one."""
+    @auth_required
+    def get(self):
+        try:
+            psi=request.args.get('psi')
+            if psi is None:return _cx_json_safe(cxProvisioning.repo.psi_list()),200
+            row=cxProvisioning.repo.psi_get(psi)
+            if row is None:return {'status':'not_found','psi':psi},404
+            return _cx_json_safe(row),200
+        except ValueError as error:return {'status':'invalid_request','reason':str(error)},400
+        except Exception as error:return handle_exception(error)
+
+    @auth_required
+    def put(self):
+        try:
+            body=request.get_json(force=True)
+            if not isinstance(body,dict) or not isinstance(body.get('psi'),str):
+                return {'status':'invalid_request','reason':'JSON object with psi and as_name required'},400
+            row=cxProvisioning.repo.psi_save(body['psi'],body.get('as_name'),body.get('activated',True))
+            current_app.logger.info('[CxPSI] %s -> %s activated=%s',row['psi'],row['as_name'],row['activated'])
+            return _cx_json_safe(row),200
+        except ValueError as error:return {'status':'invalid_request','reason':str(error)},400
+        except Exception as error:return handle_exception(error)
+
+    @auth_required
+    def delete(self):
+        try:
+            psi=request.args.get('psi')
+            if not psi:return {'status':'invalid_request','reason':'psi query parameter required'},400
+            cxProvisioning.repo.psi_delete(psi)
+            current_app.logger.info('[CxPSI] %s removed',psi)
+            return {'result':'OK','psi':psi},200
+        except ValueError as error:return {'status':'invalid_request','reason':str(error)},404
+        except Exception as error:return handle_exception(error)
+
 @ns_provisioning.route('/cx/<int:ims_subscriber_id>/ppr-history/')
 class ProvisionCxPprHistory(Resource):
     @auth_required

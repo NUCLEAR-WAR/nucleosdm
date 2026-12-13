@@ -118,6 +118,17 @@ class CxRepository:
             Column('scscf',String(512)),Column('realm',String(255)),Column('peer',String(512)),
             Column('groups_json',Text,nullable=False),Column('registered_at',DateTime),
             Column('updated_at',DateTime,nullable=False))
+        # Public Service Identities hosted directly at an application server
+        # (TS 23.228 4.3.6 and 5.7.1 "direct routing"; TS 29.228 7.2a, 7.2b,
+        # 6.1.4.1 step 2). A PSI has no IMS subscription and no registration:
+        # it is a distinct SIP or TEL URI or a wildcarded PSI (TS 23.003 13.5),
+        # with the name of the AS that hosts it and its activation state.
+        self.psis=Table('ims_cx_psi',self.metadata,
+            Column('psi',String(512).with_variant(VARCHAR(512,collation='utf8mb4_bin'),'mysql'),primary_key=True),
+            Column('wildcard',Integer,nullable=False),
+            Column('as_name',String(512),nullable=False),
+            Column('activated',Integer,nullable=False),
+            Column('updated_at',DateTime,nullable=False),mysql_charset='utf8mb4')
         # Independent audit ledger: deliberately no FK to the IMS subscriber,
         # so evidence survives a later subscriber deletion.
         self.force_audit=Table('ims_cx_force_audit',self.metadata,
@@ -469,6 +480,104 @@ class CxRepository:
             raise CxError(5001,reason=kind+'_identity_not_provisioned')
         if len(matches)!=1:raise CxError(5012,False)
         return matches[0]
+
+    @staticmethod
+    def psi_parts(psi):
+        """A provisioned PSI in its stored form: (key, wildcard).
+
+        TS 23.003 13.5: a wildcarded PSI carries, in the user part of a SIP
+        URI, one extended regular expression between two exclamation marks
+        ("sip:chatlist!.*!@example.com"). URI parameters are not part of a
+        PSI here; the comparison uses scheme, user part and host."""
+        key=public_key(psi)
+        scheme,_,rest=key.partition(':')
+        if scheme in ('sip','sips'):
+            user,_,host=rest.partition('@')
+            key=scheme+':'+user+'@'+host.partition(';')[0]
+            marks=user.count('!')
+            if marks==0:return key,False
+            if marks!=2:raise ValueError('Wildcarded PSI needs one regular expression between two "!": '+psi)
+            before,expression,after=user.split('!')
+            if not expression:raise ValueError('Wildcarded PSI with an empty regular expression: '+psi)
+            try:re.compile(expression)
+            except re.error as error:raise ValueError('Invalid regular expression in wildcarded PSI: '+str(error))
+            return key,True
+        if '!' in rest:raise ValueError('A wildcarded PSI is a SIP URI (TS 23.003 13.5): '+psi)
+        return key,False
+
+    @staticmethod
+    def psi_lookup_key(identity):
+        """The requested identity in the form PSIs are compared in, or None."""
+        try:key=public_key(identity)
+        except ValueError:return None
+        scheme,_,rest=key.partition(':')
+        if scheme in ('sip','sips'):
+            user,_,host=rest.partition('@')
+            return scheme+':'+user+'@'+host.partition(';')[0]
+        return key
+
+    @staticmethod
+    def psi_matches(psi,key):
+        before,expression,after=psi.split('!')
+        try:return re.fullmatch(re.escape(before)+'(?:'+expression+')'+re.escape(after),key) is not None
+        except re.error:return False
+
+    @staticmethod
+    def psi_row(row):
+        return {'psi':row['psi'],'wildcard':bool(row['wildcard']),'as_name':row['as_name'],
+                'activated':bool(row['activated']),'updated_at':row['updated_at']}
+
+    def psi_list(self):
+        with self.engine.connect() as c:
+            return [self.psi_row(r) for r in c.execute(select(self.psis).order_by(self.psis.c.psi)).mappings()]
+
+    def psi_get(self,psi,c=None):
+        if c is None:
+            with self.engine.connect() as conn:return self.psi_get(psi,conn)
+        key,_=self.psi_parts(psi)
+        row=c.execute(select(self.psis).where(self.psis.c.psi==key)).mappings().first()
+        return self.psi_row(row) if row else None
+
+    def psi_save(self,psi,as_name,activated=True):
+        """Provision or replace a PSI hosted at the AS as_name."""
+        key,wildcard=self.psi_parts(psi)
+        if not isinstance(as_name,str) or not re.fullmatch(r'sips?:[^\s@;]+(?::[0-9]+)?(?:;[^\s]*)?',as_name):
+            raise ValueError('AS name must be a SIP URI of the AS host, e.g. sip:as.example.com')
+        if type(activated) is not bool:raise ValueError('activated must be true or false')
+        with self.transaction() as c:
+            # A distinct identity is either a public user identity of a
+            # subscription or a PSI, never both (TS 23.003 13.5).
+            if not wildcard and c.execute(select(self.identities.c.ims_subscriber_id).where(
+                    self.identities.c.identity==key,self.identities.c.kind=='public')).first():
+                raise ValueError('Identity is a public user identity of a subscription: '+key)
+            values={'wildcard':int(wildcard),'as_name':as_name,'activated':int(activated),
+                    'updated_at':datetime.now(timezone.utc).replace(tzinfo=None)}
+            if c.execute(select(self.psis.c.psi).where(self.psis.c.psi==key)).first():
+                c.execute(update(self.psis).where(self.psis.c.psi==key).values(**values))
+            else:c.execute(self.psis.insert().values(psi=key,**values))
+        return self.psi_get(key)
+
+    def psi_delete(self,psi):
+        key,_=self.psi_parts(psi)
+        with self.transaction() as c:
+            if not c.execute(delete(self.psis).where(self.psis.c.psi==key)).rowcount:
+                raise ValueError('PSI not provisioned: '+key)
+
+    def psi_find(self,identity):
+        """The PSI a requested public identity refers to, or None.
+
+        A distinct PSI takes precedence over wildcarded PSIs (TS 29.228
+        Table 6.1.4.2, Wildcarded-Public-Identity); of several wildcarded
+        PSIs that match, the longest one is taken, as the most specific."""
+        key=self.psi_lookup_key(identity)
+        if key is None:return None
+        with self.engine.connect() as c:
+            row=c.execute(select(self.psis).where(self.psis.c.psi==key,self.psis.c.wildcard==0)).mappings().first()
+            if row:return self.psi_row(row)
+            matches=[self.psi_row(r) for r in c.execute(select(self.psis).where(self.psis.c.wildcard!=0)).mappings()
+                     if self.psi_matches(r['psi'],key)]
+        if not matches:return None
+        return sorted(matches,key=lambda r:(-len(r['psi']),r['psi']))[0]
 
     @staticmethod
     def lookup_user(identity):

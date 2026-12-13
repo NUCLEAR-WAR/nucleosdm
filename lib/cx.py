@@ -4,7 +4,10 @@
 
 Procedure baseline: TS 29.228/29.229 V18.0.0. Provisioning, authentication
 pending and successful registration are separate states. Optional restoration,
-PSI, wildcard, NASS/GIBA and WebRTC features are not advertised by this module.
+wildcarded public user identity, NASS/GIBA and WebRTC features are not
+advertised by this module. Public Service Identities (distinct and wildcarded)
+hosted directly at an AS are answered in LIR (TS 29.228 6.1.4.1 step 2); they
+need no Supported-Features.
 """
 from copy import deepcopy
 import hashlib
@@ -497,7 +500,15 @@ class CxService:
         originating=originating_avp is not None
         if originating and self.integer(avps,633)!=0:
             raise CxError(5004,False,(633,VENDOR,originating_avp['misc_data']))
-        profile=self.repo.resolve(public)
+        try:profile=self.repo.resolve(public)
+        except CxError as error:
+            # Distinct public user identities first, then PSIs (TS 29.228
+            # Table 6.1.4.2: distinct identities take precedence over
+            # wildcarded ones).
+            if error.code!=5001:raise
+            psi=self.repo.psi_find(public)
+            if psi is None:raise
+            return self.lir_psi(psi,originating)
         with self.repo.engine.connect() as c:state=self.repo.state(profile,c)
         group=self.repo.group(state,profile['public']['set_id'])
         if group['state'] in ('registered','unregistered') and state['scscf']:return 2001,self.server(state['scscf']),False
@@ -505,6 +516,20 @@ class CxService:
             if state['scscf']:return 2001,self.server(state['scscf']),False
             return 2003,self.capabilities(),True
         raise CxError(5003,reason='terminating_unregistered_service_not_available')
+
+    def lir_psi(self,psi,originating):
+        """TS 29.228 6.1.4.1 step 2 for a PSI: an inactive PSI is unknown
+        (DIAMETER_ERROR_USER_UNKNOWN); without Originating-Request the name of
+        the AS that hosts it is returned in Server-Name for direct routing
+        (TS 23.228 5.7.1, TS 24.229 5.3.2.1), with the matching
+        Wildcarded-Public-Identity for a wildcarded PSI (Table 6.1.4.2). A PSI
+        served by an S-CSCF is not provisioned here, so an originating
+        request gets DIAMETER_ERROR_IDENTITY_NOT_REGISTERED (step 3)."""
+        if not psi['activated']:raise CxError(5001,reason='psi_not_activated')
+        if originating:raise CxError(5003,reason='psi_hosted_at_as_has_no_scscf')
+        payload=self.server(psi['as_name'])
+        if psi['wildcard']:payload+=self.avp(634,psi['psi'],VENDOR)
+        return 2001,payload,False
 
     def digest_auth_item(self, definition, private_identity, auc=None):
         """SIP-Auth-Data-Item with SIP-Digest-Authenticate for a SIP Digest

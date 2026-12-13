@@ -10,6 +10,10 @@
 - Add explicit configuration/Redis/log environment variable transition aliases.
 - Add migration instructions and a public corresponding-source link in the API.
 - Escape SQLite source URIs correctly for Windows paths and special filenames.
+- Cx: Public Service Identities hosted at an AS, distinct and wildcarded
+  (TS 23.003 13.5): LIR returns the AS name for direct routing (TS 29.228
+  6.1.4.1 step 2) and Wildcarded-Public-Identity; new table ims_cx_psi and
+  provisioning route /provisioning/psi/.
 
 No stable release is declared by this entry. The original fork is retained.
 
