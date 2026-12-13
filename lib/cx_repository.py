@@ -547,9 +547,14 @@ class CxRepository:
         with self.transaction() as c:
             # A distinct identity is either a public user identity of a
             # subscription or a PSI, never both (TS 23.003 13.5).
-            if not wildcard and c.execute(select(self.identities.c.ims_subscriber_id).where(
-                    self.identities.c.identity==key,self.identities.c.kind=='public')).first():
-                raise ValueError('Identity is a public user identity of a subscription: '+key)
+            # PSIs are compared without URI parameters, so a public user
+            # identity with parameters (e.g. ";user=phone") counts as well.
+            if not wildcard:
+                prefix=key.replace('/','//').replace('%','/%').replace('_','/_')+';%'
+                if c.execute(select(self.identities.c.ims_subscriber_id).where(
+                        self.identities.c.kind=='public',
+                        (self.identities.c.identity==key)|self.identities.c.identity.like(prefix,escape='/'))).first():
+                    raise ValueError('Identity is a public user identity of a subscription: '+key)
             values={'wildcard':int(wildcard),'as_name':as_name,'activated':int(activated),
                     'updated_at':datetime.now(timezone.utc).replace(tzinfo=None)}
             if c.execute(select(self.psis.c.psi).where(self.psis.c.psi==key)).first():
