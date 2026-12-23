@@ -288,35 +288,37 @@ class DiameterService:
 
     async def inboundDataWorker(self, coroutineUuid: str) -> bool:
         """
-        Collects messages from the memory queue, performs peer validation and fires off to redis every 0.01 seconds.
+        Collects messages from the memory queue, performs peer validation and passes them to redis.
+        Waits for the first message, takes along the messages that wait already and sends them at once:
+        no message waits for a timer, and under load a batch still holds many messages.
         """
-        batchInterval = 0.1
+        maxBatchSize = 100
         inboundQueueName = f"diameter-inbound"
         while True:
             try:
-                nextSendTime = time.time() + batchInterval
                 messageList = []
-                while time.time() < nextSendTime:
-                    try:
-                        inboundData = await(asyncio.wait_for(self.sharedQueue.get(), timeout=nextSendTime - time.time()))
+                inboundData = await(self.sharedQueue.get())
+                while inboundData is not None:
+                    peerValid = True
+                    if len(self.activePeers.get(f'{inboundData.SenderIp}-{inboundData.SenderPort}', {}).Metadata) == 0:
+                        peerValid = await(self.validateDiameterInbound(inboundData.SenderIp, inboundData.SenderPort, inboundData.InboundHex))
+                        if not peerValid:
+                            await(self.logTool.logAsync(service='Diameter', level='warning', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Invalid Diameter Inbound, discarding data."))
+                        else:
+                            await(self.logTool.logAsync(service='Diameter', level='info', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Validated peer: {inboundData.SenderIp} on port {inboundData.SenderPort}"))
 
-                        if len(self.activePeers.get(f'{inboundData.SenderIp}-{inboundData.SenderPort}', {}).Metadata) == 0:
-                            if not await(self.validateDiameterInbound(inboundData.SenderIp, inboundData.SenderPort, inboundData.InboundHex)):
-                                await(self.logTool.logAsync(service='Diameter', level='warning', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Invalid Diameter Inbound, discarding data."))
-                                continue
-                            else:
-                                await(self.logTool.logAsync(service='Diameter', level='info', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Validated peer: {inboundData.SenderIp} on port {inboundData.SenderPort}"))
-
+                    if peerValid:
                         await(self.logTool.logAsync(service='Diameter', level='debug', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Queueing to redis: {inboundData}"))
                         messageList.append(inboundData.model_dump_json())
                         if self.benchmarking:
                             self.diameterRequests += 1
-                    except asyncio.TimeoutError:
-                        break
+
+                    inboundData = None
+                    if len(messageList) < maxBatchSize and not self.sharedQueue.empty():
+                        inboundData = self.sharedQueue.get_nowait()
 
                 if messageList:
                     await self.redisReaderMessaging.sendBulkMessage(queue=inboundQueueName, messageList=messageList, queueExpiry=self.diameterRequestTimeout, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
-                    messageList = []
 
             except Exception as e:
                 await(self.logTool.logAsync(service='Diameter', level='info', message=f"[Diameter] [inboundDataWorker] [{coroutineUuid}] Exception for inboundDataWorker, continuing.\n{e}"))
