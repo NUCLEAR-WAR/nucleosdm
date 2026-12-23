@@ -653,6 +653,7 @@ class Database:
             install_database_discovery(self.engine,config['database'].get('discovery'))
 
         DatabaseSchema(self.logTool, Base, self.engine, main_service)
+        self.tablesChecked = False
 
         #Load IMEI TAC database into Redis if enabled
         if self.tacDatabasePath:
@@ -661,6 +662,17 @@ class Database:
         else:
             self.logTool.log(service='Database', level='info', message="Not loading EIR IMEI TAC Database as Redis not enabled or TAC CSV Database not set in config", redisClient=self.redisMessaging)
             self.tacData = {}
+
+    def ensureTables(self):
+        """
+        Creates missing tables, once for this object. DatabaseSchema has
+        created them at the start already. create_all() asks the database for
+        every table: for each Diameter message this took most of the answer
+        time.
+        """
+        if not self.tablesChecked:
+            Base.metadata.create_all(self.engine)
+            self.tablesChecked = True
 
     def load_IMEI_database_into_Redis(self):
         try:
@@ -894,7 +906,7 @@ class Database:
 
     def rollback_last_change(self, existingSession=None):
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -999,7 +1011,7 @@ class Database:
 
     def rollback_change_by_operation_id(self, operation_id, existingSession=None):
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -1104,7 +1116,7 @@ class Database:
 
     def get_all_operation_logs(self, page=0, page_size=100, existingSession=None):
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -1141,7 +1153,7 @@ class Database:
 
     def get_all_operation_logs_by_table(self, table_name, page=0, page_size=100, existingSession=None):
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -1178,7 +1190,7 @@ class Database:
 
     def get_last_operation_log(self, existingSession=None):
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -1287,7 +1299,7 @@ class Database:
     def GetObj(self, obj_type, obj_id=None, page=None, page_size=None):
         self.logTool.log(service='Database', level='debug', message="Called GetObj for type " + str(obj_type), redisClient=self.redisMessaging)
 
-        Base.metadata.create_all(self.engine)
+        self.ensureTables()
         Session = sessionmaker(bind=self.engine)
         session = Session()
 
@@ -1333,7 +1345,7 @@ class Database:
     def GetAll(self, obj_type):
         self.logTool.log(service='Database', level='debug', message="Called GetAll for type " + str(obj_type), redisClient=self.redisMessaging)
 
-        Base.metadata.create_all(self.engine)
+        self.ensureTables()
         Session = sessionmaker(bind = self.engine)
         session = Session()
         final_result_list = []
@@ -1359,7 +1371,7 @@ class Database:
         self.logTool.log(service='Database', level='debug', message="Called getAllPaginated for type " + str(obj_type), redisClient=self.redisMessaging)
 
         if not existingSession:
-            Base.metadata.create_all(self.engine)
+            self.ensureTables()
             Session = sessionmaker(bind=self.engine)
             session = Session()
         else:
@@ -1396,7 +1408,7 @@ class Database:
     def GetAllByTable(self, obj_type, table):
         self.logTool.log(service='Database', level='debug', message=f"Called GetAll for type {str(obj_type)} and table {table}", redisClient=self.redisMessaging)
 
-        Base.metadata.create_all(self.engine)
+        self.ensureTables()
         Session = sessionmaker(bind = self.engine)
         session = Session()
         final_result_list = []
