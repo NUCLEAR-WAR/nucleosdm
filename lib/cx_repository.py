@@ -140,9 +140,12 @@ class CxRepository:
             Column('created_at',DateTime,nullable=False))
         if not initialize_schema:return
         # Startup-only additive DDL, never a migration of provisioned identities.
+        # The API, Diameter and HSS services start together, so with an empty
+        # database they would create the same tables at the same time.
         for attempt in range(4):
             try:
-                self.metadata.create_all(self.engine);break
+                with self._schema_lock() as connection:self.metadata.create_all(connection)
+                break
             except SQLAlchemyError as error:
                 # Retry only an actual sibling startup's duplicate-table race;
                 # permission, connection and incompatible-schema errors still fail.
@@ -151,6 +154,24 @@ class CxRepository:
                     getattr(original,'args',(None,))[0]==1050 or 'already exists' in str(original).lower())
                 if not duplicate or attempt==3:raise
                 time.sleep(0.05)
+
+    @contextmanager
+    def _schema_lock(self):
+        """A connection to create tables with, one service after the other."""
+        lock={'mysql':("SELECT GET_LOCK(LEFT(CONCAT('ims_cx_schema.',DATABASE()),64),60)",
+                       "SELECT RELEASE_LOCK(LEFT(CONCAT('ims_cx_schema.',DATABASE()),64))"),
+              'postgresql':("SELECT pg_advisory_lock(hashtext('ims_cx_schema'))",
+                            "SELECT pg_advisory_unlock(hashtext('ims_cx_schema'))")}.get(self.engine.dialect.name)
+        with self.engine.connect() as connection:
+            if lock:connection.exec_driver_sql(lock[0])
+            try:
+                yield connection
+                connection.commit()
+            except BaseException:
+                connection.rollback();raise
+            finally:
+                # The lock belongs to the session, and the pool keeps the session.
+                if lock:connection.exec_driver_sql(lock[1]);connection.commit()
 
     @contextmanager
     def transaction(self,profile_ids=()):
