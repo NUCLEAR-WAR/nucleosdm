@@ -4,6 +4,11 @@ import logging
 from redis import Redis
 import time, json, uuid, traceback
 
+# Metrics and log lines wait in Redis for the metric and the log service. Without
+# these services nobody takes them, and as every new entry renews the expiry, the
+# queues would grow for ever. Only the newest entries stay.
+QUEUE_LIMIT = 10000
+
 _FAILURES = {}
 
 
@@ -62,6 +67,15 @@ class RedisMessaging:
                 pool=ConnectionPool(connection_class=redis_connection_class(),discovery_policy=policy,host=hostname(policy['domain']),port=0,**auth)
                 self.redisClient=Redis(connection_pool=pool)
 
+    def _append(self, queue: str, entry: str, expiry: int=None):
+        """Adds an entry to a queue that keeps only the newest QUEUE_LIMIT ones."""
+        with self.redisClient.pipeline(transaction=False) as redisPipe:
+            redisPipe.rpush(queue, entry)
+            redisPipe.ltrim(queue, -QUEUE_LIMIT, -1)
+            if expiry is not None:
+                redisPipe.expire(queue, expiry)
+            redisPipe.execute()
+
     def handlePrefix(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
         """
         Adds a prefix to the Key or Queue name, if enabled.
@@ -111,9 +125,7 @@ class RedisMessaging:
         queue = self.handlePrefix(key='metric', usePrefix=usePrefix, prefixHostname=prefixHostname, prefixServiceName=prefixServiceName)
 
         try:
-            self.redisClient.rpush(queue, prometheusMetricBody)
-            if metricExpiry is not None:
-                self.redisClient.expire(queue, metricExpiry)
+            self._append(queue, prometheusMetricBody, metricExpiry)
             return f'Succesfully stored metric called: {metricName}, with value of: {metricType}'
         except Exception as e:
             redis_failure('sendMetric')
@@ -126,9 +138,7 @@ class RedisMessaging:
         try:
             queue = self.handlePrefix(key='log', usePrefix=usePrefix, prefixHostname=prefixHostname, prefixServiceName=prefixServiceName)
             logMessage = json.dumps({"message": message, "service": serviceName, "level": logLevel, "timestamp": logTimestamp})
-            self.redisClient.rpush(queue, logMessage)
-            if logExpiry is not None:
-                self.redisClient.expire(queue, logExpiry)
+            self._append(queue, logMessage, logExpiry)
             return f'{message} stored in {queue} successfully.'
         except Exception as e:
             redis_failure('sendLogMessage')

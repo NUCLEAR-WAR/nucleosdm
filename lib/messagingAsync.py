@@ -4,7 +4,7 @@ import asyncio
 import traceback
 import socket
 import redis.asyncio as redis
-from messaging import redis_failure
+from messaging import redis_failure, QUEUE_LIMIT
 import time, json, uuid
 
 class RedisMessagingAsync:
@@ -103,6 +103,7 @@ class RedisMessagingAsync:
             # execute(), whose [] result failed to unpack on every metric.
             async with self.redisClient.pipeline(transaction=True) as redisPipe:
                 redisPipe.rpush(metricQueueName, prometheusMetricBody)
+                redisPipe.ltrim(metricQueueName, -QUEUE_LIMIT, -1)
                 if metricExpiry is not None:
                     redisPipe.expire(metricQueueName, metricExpiry)
                 await redisPipe.execute()
@@ -121,6 +122,7 @@ class RedisMessagingAsync:
             logMessage = json.dumps({"message": message, "service": serviceName, "level": logLevel, "timestamp": logTimestamp})
             async with self.redisClient.pipeline(transaction=True) as redisPipe:
                 await redisPipe.rpush(logQueueName, logMessage)
+                await redisPipe.ltrim(logQueueName, -QUEUE_LIMIT, -1)
                 if logExpiry is not None:
                     await redisPipe.expire(logQueueName, logExpiry)
                 await redisPipe.execute()
