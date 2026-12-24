@@ -6,6 +6,7 @@ from datetime import datetime,timezone
 import ast,json
 from sqlalchemy import select,delete
 from sqlalchemy.orm import Session
+from database_retry import repeat_on_deadlock
 from cx_repository import CxRepository,private_key,public_key,validate_provisioned_public_uri
 from database import IMS_SUBSCRIBER,SUBSCRIBER,AUC
 from utils import validate_imsi,InvalidIMSI
@@ -265,9 +266,12 @@ class CxProvisioning:
         return self.db.Sanitize_Datetime(record)|{'cx':desired}
 
     def save(self,payload,ident=None,operation_id=None):
-        with self.repo.transaction([int(ident)] if ident is not None else []) as c:
-            with Session(bind=c,join_transaction_mode='create_savepoint') as session:
-                result=self._save_ims(session,c,payload,ident,operation_id);session.commit()
+        def store():
+            with self.repo.transaction([int(ident)] if ident is not None else []) as c:
+                with Session(bind=c,join_transaction_mode='create_savepoint') as session:
+                    result=self._save_ims(session,c,payload,ident,operation_id);session.commit()
+            return result
+        result=repeat_on_deadlock(store)
         self.db.handleWebhook(result,'PATCH' if ident is not None else 'PUT')
         return result
 
@@ -281,13 +285,21 @@ class CxProvisioning:
         return record
 
     def remove(self,ident,operation_id=None):
-        with self.repo.transaction([int(ident)]) as c:
-            with Session(bind=c,join_transaction_mode='create_savepoint') as session:
-                record=self._delete_ims(session,c,int(ident),operation_id);session.commit()
+        def delete_one():
+            with self.repo.transaction([int(ident)]) as c:
+                with Session(bind=c,join_transaction_mode='create_savepoint') as session:
+                    record=self._delete_ims(session,c,int(ident),operation_id);session.commit()
+            return record
+        record=repeat_on_deadlock(delete_one)
         self.db.handleWebhook(self.db.Sanitize_Datetime(record),'DELETE')
         return {'Result':'OK'}
 
     def create_service(self,payload,operation_id=None):
+        result=repeat_on_deadlock(lambda:self._create_service(payload,operation_id))
+        self.db.handleWebhook(result,'PUT')
+        return result
+
+    def _create_service(self,payload,operation_id):
         if not isinstance(payload,dict):raise ValueError('Subscriber service must be an object')
         auc_data=deepcopy(payload.get('auc') or {});sub_data=normalize_native(payload.get('subscriber') or {})
         ims_data=deepcopy(payload.get('ims_subscriber'))
@@ -303,7 +315,6 @@ class CxProvisioning:
                 ims=self._save_ims(session,c,ims_data,operation_id=operation_id) if ims_data is not None else None
                 result={'auc':{'auc_id':auc.auc_id},'subscriber':self.db.Sanitize_Datetime(self.record(sub)),'ims_subscriber':ims}
                 session.commit()
-        self.db.handleWebhook(result,'PUT')
         return result
 
     def options(self):
@@ -311,6 +322,10 @@ class CxProvisioning:
                 'authentication_methods':['aka','sip_digest','dual']}
 
     def update_service(self,ident,payload,operation_id=None):
+        result=repeat_on_deadlock(lambda:self._update_service(ident,payload,operation_id))
+        self.db.handleWebhook(result,'PATCH');return result
+
+    def _update_service(self,ident,payload,operation_id):
         if not isinstance(payload,dict):raise ValueError('Subscriber service must be an object')
         ident=int(ident)
         with self.db.engine.connect() as c:
@@ -348,7 +363,7 @@ class CxProvisioning:
                 self._log(session,operation_id)
                 result={'subscriber':self.db.Sanitize_Datetime(self.record(sub)),'ims_subscriber':ims,'auc':{'auc_id':sub.auc_id}}
                 session.commit()
-        self.db.handleWebhook(result,'PATCH');return result
+        return result
 
     def snapshot(self):
         result={'_columns':{}}

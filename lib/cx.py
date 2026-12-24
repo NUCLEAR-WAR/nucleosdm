@@ -16,6 +16,7 @@ import json
 import traceback
 from datetime import datetime,timezone
 from sqlalchemy import select,update
+from database_retry import repeat_on_deadlock
 from cx_repository import CxRepository,CxError,public_key,private_key
 from milenage import Milenage
 
@@ -224,7 +225,8 @@ class CxService:
             if self.integer(avps,277,vendor=0)!=1:raise CxError(5004,False,(277,0,self.one(avps,277)['misc_data']))
             method={300:self.uar,301:self.sar,302:self.lir,303:self.mar}[packet['command_code']]
             self.check_avps(packet['command_code'],avps);self.check_features(avps)
-            code,payload,experimental=method(avps)
+            # A deadlock rolls the whole transaction back: nothing is stored yet.
+            code,payload,experimental=repeat_on_deadlock(lambda:method(avps))
             return self.answer(packet,avps,code,payload,experimental)
         except CxError as error:
             if error.reason:
