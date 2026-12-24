@@ -32,6 +32,11 @@ hss:
   #The maximum time to wait, in seconds, before discarding a diameter request.
   diameter_request_timeout: 3
 
+  #Number of processes that answer Diameter requests (1 to 64). Each one works on one
+  #request at a time, so more processes serve more registrations a second. Useful up to
+  #about the number of CPU cores, each process takes about 100 MB of memory.
+  workers: 1
+
   # Whether to send a DWR to connected peers.
   send_dwr: False
 

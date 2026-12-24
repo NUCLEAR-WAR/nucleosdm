@@ -2,6 +2,7 @@
 # Copyright 2023-2025 David Kneipp <david@davidkneipp.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import os, sys, json, time, traceback, socket
+import ctypes, multiprocessing, multiprocessing.connection, signal, threading
 
 sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../lib"))
 
@@ -14,9 +15,21 @@ import pydantic_core
 from nucleosdm_config import config
 
 
+# How often one process looks for expired emergency subscribers, in seconds
+EMERGENCY_CLEANUP_INTERVAL = 10
+
+
 class HssService:
-    
-    def __init__(self):
+    """
+    Answers the Diameter requests that the Diameter service puts in a queue.
+    mainService prepares the database, exactly one process may do this.
+    With several processes (workers) each one takes one request at a time, so that
+    none waits behind a long one while another process is free.
+    """
+
+    def __init__(self, mainService: bool=True, workers: int=1):
+        self.requestsAtOnce = 100 if workers == 1 else 1
+        self.nextEmergencyCleanup = 0.0
         self.redisUseUnixSocket = config.get('redis', {}).get('useUnixSocket', False)
         self.redisUnixSocketPath = config.get('redis', {}).get('unixSocketPath', '/var/run/redis/redis-server.sock')
         self.redisHost = config.get('redis', {}).get('host', 'localhost')
@@ -29,7 +42,8 @@ class HssService:
         self.originRealm = config.get('hss', {}).get('OriginRealm', f'mnc{self.mnc}.mcc{self.mcc}.3gppnetwork.org')
         self.originHost = config.get('hss', {}).get('OriginHost', f'hss01')
         self.productName = config.get('hss', {}).get('ProductName', f'NucleoSDM')
-        self.logTool.log(service='HSS', level='info', message=f"{self.banners.hssService()}", redisClient=self.redisMessaging)
+        if mainService:
+            self.logTool.log(service='HSS', level='info', message=f"{self.banners.hssService()}", redisClient=self.redisMessaging)
         self.diameterLibrary = Diameter(
             logTool=self.logTool,
             originHost=self.originHost,
@@ -37,7 +51,7 @@ class HssService:
             productName=self.productName,
             mcc=self.mcc,
             mnc=self.mnc,
-            main_service=True,
+            main_service=mainService,
         )
         self.benchmarking = config.get('hss').get('enable_benchmarking', False)
         self.hostname = self.originHost
@@ -52,7 +66,7 @@ class HssService:
                 if self.benchmarking:
                     startTime = time.perf_counter()
 
-                inboundMessageList = self.redisMessaging.awaitBulkMessage(key='diameter-inbound', usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
+                inboundMessageList = self.redisMessaging.awaitBulkMessage(key='diameter-inbound', count=self.requestsAtOnce, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
 
                 if inboundMessageList == None:
                     continue
@@ -154,7 +168,9 @@ class HssService:
                             self.logTool.log(service='HSS', level='info', message=f"[HSS] [handleQueue] [{diameterMessageTypeInbound}] Time taken to process request: {round(((time.perf_counter() - startTime)*1000), 3)} ms", redisClient=self.redisMessaging)
 
                         try:
-                            self.diameterLibrary.clear_expired_emergency_subscribers()
+                            if time.monotonic() >= self.nextEmergencyCleanup:
+                                self.nextEmergencyCleanup = time.monotonic() + EMERGENCY_CLEANUP_INTERVAL
+                                self.diameterLibrary.clear_expired_emergency_subscribers()
                             diameterPeers = self.redisMessaging.getAllHashData(self.diameterPeerKey, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
                             if diameterPeers:
                                 for diameterPeerKey, diameterPeerValue in diameterPeers.items():
@@ -180,8 +196,52 @@ class HssService:
                 continue
 
 
+def configuredWorkers() -> int:
+    """hss.workers: the number of processes that answer Diameter requests."""
+    workers = config.get('hss', {}).get('workers', 1)
+    if isinstance(workers, str) and workers.strip().isdigit():
+        workers = int(workers)
+    if type(workers) is not int or not 1 <= workers <= 64:
+        raise ValueError(f"hss.workers must be a number from 1 to 64, not {workers!r}")
+    return workers
+
+
+def worker(workers: int, parent: int):
+    """An additional process. It ends together with the first one."""
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    if os.getppid() != parent:
+        return
+    HssService(mainService=False, workers=workers).handleQueue()
+
+
+def keepWorkers(hssService: HssService, workers: int):
+    """Starts the additional processes, and a new one for each that ends."""
+    # spawn: a fork would share the connections to the database and to Redis
+    context = multiprocessing.get_context('spawn')
+
+    def start():
+        process = context.Process(target=worker, args=(workers, os.getpid()), daemon=True)
+        process.start()
+        return process
+
+    processes = [start() for _ in range(workers - 1)]
+    while True:
+        multiprocessing.connection.wait([process.sentinel for process in processes])
+        for i, process in enumerate(processes):
+            if not process.is_alive():
+                hssService.logTool.log(service='HSS', level='error', message=f"[HSS] Worker {process.pid} ended with {process.exitcode}, starting a new one", redisClient=hssService.redisMessaging)
+                time.sleep(1)
+                processes[i] = start()
+
+
 def main():
-    hssService = HssService()
+    workers = configuredWorkers()
+    # Without a handler the first process of a container ignores SIGTERM
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    hssService = HssService(workers=workers)
+    if workers > 1:
+        hssService.logTool.log(service='HSS', level='info', message=f"[HSS] {workers} processes answer Diameter requests", redisClient=hssService.redisMessaging)
+        threading.Thread(target=keepWorkers, args=(hssService, workers), daemon=True).start()
     hssService.handleQueue()
 
 
