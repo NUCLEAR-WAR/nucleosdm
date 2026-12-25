@@ -54,6 +54,8 @@ class RedisMessaging:
     """
 
     def __init__(self, host: str='localhost', port: int=6379, useUnixSocket: bool=False, unixSocketPath: str='/var/run/redis/redis-server.sock'):
+        # While this is a list, metrics and log lines wait in it for sendDeferred()
+        self.deferred = None
         auth = redis_auth()
         if useUnixSocket:
             self.redisClient = Redis(unix_socket_path=unixSocketPath, **auth)
@@ -69,12 +71,37 @@ class RedisMessaging:
 
     def _append(self, queue: str, entry: str, expiry: int=None):
         """Adds an entry to a queue that keeps only the newest QUEUE_LIMIT ones."""
+        if self.deferred is not None:
+            self.deferred.append((queue, entry, expiry))
+        else:
+            self._appendAll([(queue, entry, expiry)])
+
+    def _appendAll(self, entries: list):
+        queues = {}
+        for queue, entry, expiry in entries:
+            queues.setdefault((queue, expiry), []).append(entry)
         with self.redisClient.pipeline(transaction=False) as redisPipe:
-            redisPipe.rpush(queue, entry)
-            redisPipe.ltrim(queue, -QUEUE_LIMIT, -1)
-            if expiry is not None:
-                redisPipe.expire(queue, expiry)
+            for (queue, expiry), values in queues.items():
+                redisPipe.rpush(queue, *values)
+                redisPipe.ltrim(queue, -QUEUE_LIMIT, -1)
+                if expiry is not None:
+                    redisPipe.expire(queue, expiry)
             redisPipe.execute()
+
+    def defer(self):
+        """From now on metrics and log lines wait for sendDeferred(), so that an
+        answer does not wait for each of them."""
+        if self.deferred is None:
+            self.deferred = []
+
+    def sendDeferred(self):
+        """Sends what waits since defer() in one go."""
+        entries, self.deferred = self.deferred, None
+        if entries:
+            try:
+                self._appendAll(entries)
+            except Exception:
+                redis_failure('sendDeferred')
 
     def handlePrefix(self, key: str, usePrefix: bool=False, prefixHostname: str='unknown', prefixServiceName: str='common'):
         """
@@ -92,9 +119,11 @@ class RedisMessaging:
         """
         try:
             queue = self.handlePrefix(key=queue, usePrefix=usePrefix, prefixHostname=prefixHostname, prefixServiceName=prefixServiceName)
-            self.redisClient.rpush(queue, message)
-            if queueExpiry is not None:
-                self.redisClient.expire(queue, queueExpiry)
+            with self.redisClient.pipeline(transaction=False) as redisPipe:
+                redisPipe.rpush(queue, message)
+                if queueExpiry is not None:
+                    redisPipe.expire(queue, queueExpiry)
+                redisPipe.execute()
             return f'{message} stored in {queue} successfully.'
         except Exception as e:
             redis_failure('sendMessage')

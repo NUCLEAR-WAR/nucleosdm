@@ -17,6 +17,9 @@ from nucleosdm_config import config
 
 # How often one process looks for expired emergency subscribers, in seconds
 EMERGENCY_CLEANUP_INTERVAL = 10
+# How long one process uses the list of Diameter peers, in seconds. The Diameter
+# service writes it once a second.
+PEERS_LIFETIME = 1
 
 
 class HssService:
@@ -30,6 +33,7 @@ class HssService:
     def __init__(self, mainService: bool=True, workers: int=1):
         self.requestsAtOnce = 100 if workers == 1 else 1
         self.nextEmergencyCleanup = 0.0
+        self.peers, self.nextPeers = [], 0.0
         self.redisUseUnixSocket = config.get('redis', {}).get('useUnixSocket', False)
         self.redisUnixSocketPath = config.get('redis', {}).get('unixSocketPath', '/var/run/redis/redis-server.sock')
         self.redisHost = config.get('redis', {}).get('host', 'localhost')
@@ -46,6 +50,7 @@ class HssService:
             self.logTool.log(service='HSS', level='info', message=f"{self.banners.hssService()}", redisClient=self.redisMessaging)
         self.diameterLibrary = Diameter(
             logTool=self.logTool,
+            redisMessaging=self.redisMessaging,
             originHost=self.originHost,
             originRealm=self.originRealm,
             productName=self.productName,
@@ -57,12 +62,23 @@ class HssService:
         self.hostname = self.originHost
         self.diameterPeerKey = config.get('hss', {}).get('diameter_peer_key', 'diameterPeers')
 
+    def connectedPeers(self) -> list:
+        """The Diameter peers, for the metrics per host."""
+        if time.monotonic() >= self.nextPeers:
+            peers = self.redisMessaging.getAllHashData(self.diameterPeerKey, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
+            self.peers = [Peer.model_validate(peer) for peer in peers.values()] if peers else []
+            self.nextPeers = time.monotonic() + PEERS_LIFETIME
+        return self.peers
+
     def handleQueue(self):
         """
         Gets and parses inbound diameter requests, processes them and queues the response.
         """
         while True:
             try:
+                # Metrics and log lines of the requests before; from the next
+                # request on they wait until its answer is on the way.
+                self.redisMessaging.sendDeferred()
                 if self.benchmarking:
                     startTime = time.perf_counter()
 
@@ -70,6 +86,7 @@ class HssService:
 
                 if inboundMessageList == None:
                     continue
+                self.redisMessaging.defer()
                 for inboundMessage in inboundMessageList[1]:
                     self.logTool.log(service='HSS', level='debug', message=f"[HSS] [handleQueue] Message: {inboundMessage}", redisClient=self.redisMessaging)
                     inboundMessage = inboundMessage.decode('ascii')
@@ -87,21 +104,18 @@ class HssService:
                         self.logTool.log(service='HSS', level='debug', message=f"[HSS] [handleQueue] Processing message ({messageNumber} of {len(buffered_diameter_messages)}): {buffered_diameter_message}", redisClient=self.redisMessaging)
 
                         try:
-                            diameterPeers = self.redisMessaging.getAllHashData(self.diameterPeerKey, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
-                            if diameterPeers:
-                                for diameterPeerKey, diameterPeerValue in diameterPeers.items():
-                                    diameterPeer = Peer.model_validate(pydantic_core.from_json(json.dumps(diameterPeerValue)))
-                                    # If this is a message from a stored peer, increment prom_diam_request_count_host by 1.
-                                    if diameterPeer.IpAddress == inboundData.SenderIp and diameterPeer.Port == inboundData.SenderPort:
-                                        self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_request_count_host',
-                                                    metricType='gauge', metricAction='inc',
-                                                    metricLabels={
-                                                    "host": diameterPeer.Hostname},
-                                                    metricValue=float(1), metricHelp='Number of Diameter Requests Recieved per Host',
-                                                    metricExpiry=60,
-                                                    usePrefix=True, 
-                                                    prefixHostname=self.hostname, 
-                                                    prefixServiceName='metric')
+                            for diameterPeer in self.connectedPeers():
+                                # If this is a message from a stored peer, increment prom_diam_request_count_host by 1.
+                                if diameterPeer.IpAddress == inboundData.SenderIp and diameterPeer.Port == inboundData.SenderPort:
+                                    self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_request_count_host',
+                                                metricType='gauge', metricAction='inc',
+                                                metricLabels={
+                                                "host": diameterPeer.Hostname},
+                                                metricValue=float(1), metricHelp='Number of Diameter Requests Recieved per Host',
+                                                metricExpiry=60,
+                                                usePrefix=True, 
+                                                prefixHostname=self.hostname, 
+                                                prefixServiceName='metric')
 
                         except Exception as e:
                             self.logTool.log(service='HSS', level='error', message=f"[HSS] [handleQueue] Error updating prom_diam_request_count_host: {traceback.format_exc()}", redisClient=self.redisMessaging)
@@ -171,20 +185,17 @@ class HssService:
                             if time.monotonic() >= self.nextEmergencyCleanup:
                                 self.nextEmergencyCleanup = time.monotonic() + EMERGENCY_CLEANUP_INTERVAL
                                 self.diameterLibrary.clear_expired_emergency_subscribers()
-                            diameterPeers = self.redisMessaging.getAllHashData(self.diameterPeerKey, usePrefix=True, prefixHostname=self.hostname, prefixServiceName='diameter')
-                            if diameterPeers:
-                                for diameterPeerKey, diameterPeerValue in diameterPeers.items():
-                                    diameterPeer = Peer.model_validate(pydantic_core.from_json(json.dumps(diameterPeerValue)))
-                                    if diameterPeer.IpAddress == inboundData.SenderIp and diameterPeer.Port == inboundData.SenderPort:
-                                        self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_response_count_host',
-                                                    metricType='gauge', metricAction='inc',
-                                                    metricLabels={
-                                                    "host": diameterPeer.Hostname},
-                                                    metricValue=float(1), metricHelp='Number of Diameter Responses Sent per Host',
-                                                    metricExpiry=60,
-                                                    usePrefix=True, 
-                                                    prefixHostname=self.hostname, 
-                                                    prefixServiceName='metric')
+                            for diameterPeer in self.connectedPeers():
+                                if diameterPeer.IpAddress == inboundData.SenderIp and diameterPeer.Port == inboundData.SenderPort:
+                                    self.redisMessaging.sendMetric(serviceName='diameter', metricName='prom_diam_response_count_host',
+                                                metricType='gauge', metricAction='inc',
+                                                metricLabels={
+                                                "host": diameterPeer.Hostname},
+                                                metricValue=float(1), metricHelp='Number of Diameter Responses Sent per Host',
+                                                metricExpiry=60,
+                                                usePrefix=True, 
+                                                prefixHostname=self.hostname, 
+                                                prefixServiceName='metric')
 
                         except Exception as e:
                             self.logTool.log(service='HSS', level='error', message=f"[HSS] [handleQueue] Error updating prom_diam_response_count_host: {traceback.format_exc()}", redisClient=self.redisMessaging)
