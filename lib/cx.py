@@ -239,11 +239,14 @@ class CxService:
             self.d.logTool.log(service='HSS',level='error',message=f'Cx {packet["command_code"]} failed ({type(error).__name__}): {error}; traceback={traceback.format_exc()}',redisClient=self.d.redisMessaging)
             return self.answer(packet,avps,5012)
 
-    def authorize(self,profile,visited=None,emergency=False,registration=True):
+    def authorize(self,profile,c,visited=None,emergency=False,registration=True):
         if emergency:return
-        with self.repo.engine.connect() as c:
+        # only a registration depends on the subscriber
+        if registration and profile['details']:
+            if not profile['details']['subscriber'] or not profile['details']['enabled']:raise CxError(5003,False)
+        elif registration:
             sub=c.execute(select(self.repo.sub).where(self.repo.sub.c.imsi==profile['record']['imsi'])).mappings().first()
-        if registration and (not sub or not sub.get('enabled',True)):raise CxError(5003,False)
+            if not sub or not sub.get('enabled',True):raise CxError(5003,False)
         public=profile['public'];definition=profile['definition']
         if registration and not public.get('can_register',True):raise CxError(5003,False)
         if public['barred'] and not any(not p['barred'] for p in definition['public_identities'] if p['set_id']==public['set_id']):raise CxError(5003,False)
@@ -257,10 +260,11 @@ class CxService:
         private=self.text(avps,1);public=self.text(avps,601,VENDOR);visited=self.text(avps,600,VENDOR)
         typ=self.integer(avps,623,default=0);flags=self.integer(avps,637,default=0)
         if typ not in (0,1,2):raise CxError(5004,False,(623,VENDOR,self.one(avps,623,VENDOR)['misc_data']))
-        profile=self.repo.resolve(public,private,canonical_private=True)
-        if typ!=1:self.authorize(profile,visited,bool(flags&1))
-        else:self.authorize(profile,emergency=bool(flags&1),registration=False)
-        with self.repo.engine.connect() as c:state=self.repo.state(profile,c)
+        with self.repo.engine.connect() as c:
+            profile=self.repo.resolve(public,private,c,canonical_private=True)
+            if typ!=1:self.authorize(profile,c,visited,bool(flags&1))
+            else:self.authorize(profile,c,emergency=bool(flags&1),registration=False)
+            state=self.repo.resolved_state(profile,c)
         if typ==2:return 2001,self.capabilities(),False
         group=self.repo.group(state,profile['public']['set_id'])
         if typ==1:
@@ -287,21 +291,24 @@ class CxService:
         if not isinstance(children,list):raise CxError(5004,False,(612,VENDOR,''))
         requested=self.text(children,608,VENDOR)
         token_avp=self.one(children,610,VENDOR,False)
-        profile=self.repo.resolve(public,private);canonical=profile.get('canonical_private') or profile['private']
-        scheme=self.authentication_scheme(dict(profile,private=canonical),requested)
-        # A lookup name (stored alias or derived from the public identity) is
-        # not a private identity of the user (TS 29.228 6.3.1 steps 1 and 3). It
-        # is accepted for the first SIP Digest challenge only and never selects
-        # AKA: no vectors are generated and the SQN is not advanced.
-        if profile.get('requested_private')!=canonical and scheme!='SIP Digest':
-            raise CxError(5006,reason='lookup_name_cannot_select_aka')
-        # The repository has resolved a lookup name to the real private
-        # identity by the one lookup rule (CxRepository.lookup_target). The
-        # S-CSCF indexes the MAA vector by the returned User-Name, so the
-        # first challenge is keyed by that private identity.
-        digest_username=canonical if scheme=='SIP Digest' else private
-        if scheme=='SIP Digest':profile=dict(profile,private=canonical)
-        self.authorize(profile)
+        # Closed before the transaction below: that one has to read the state
+        # after its lock, not as it was before.
+        with self.repo.engine.connect() as c:
+            profile=self.repo.resolve(public,private,c);canonical=profile.get('canonical_private') or profile['private']
+            scheme=self.authentication_scheme(dict(profile,private=canonical),requested)
+            # A lookup name (stored alias or derived from the public identity) is
+            # not a private identity of the user (TS 29.228 6.3.1 steps 1 and 3). It
+            # is accepted for the first SIP Digest challenge only and never selects
+            # AKA: no vectors are generated and the SQN is not advanced.
+            if profile.get('requested_private')!=canonical and scheme!='SIP Digest':
+                raise CxError(5006,reason='lookup_name_cannot_select_aka')
+            # The repository has resolved a lookup name to the real private
+            # identity by the one lookup rule (CxRepository.lookup_target). The
+            # S-CSCF indexes the MAA vector by the returned User-Name, so the
+            # first challenge is keyed by that private identity.
+            digest_username=canonical if scheme=='SIP Digest' else private
+            if scheme=='SIP Digest':profile=dict(profile,private=canonical)
+            self.authorize(profile,c)
         maximum=int(self.settings.get('max_auth_items',5))
         if maximum<1:raise ValueError('max_auth_items must be positive')
         count=min(count,maximum)
@@ -352,7 +359,7 @@ class CxService:
                 if profile['private'] not in group['pending']:group['pending'].append(profile['private'])
             state['groups'][profile['public']['set_id']]=group
             state.update(scscf=server,realm=self.text(avps,296),peer=self.text(avps,264)+';'+bytes.fromhex(self.d.OriginHost).decode())
-            self.repo.save(state,c)
+            self.repo.save(state,c,profile['record'])
         return 2001,payload+self.avp(607,count,VENDOR,True)+vectors,False
 
     CHARGING_FIELDS=(('primary_event_charging_function_name',619),('secondary_event_charging_function_name',620),
@@ -414,7 +421,8 @@ class CxService:
             with self.repo.engine.connect() as c:
                 _,definition=self.repo.find(private,'private',c)
             publics=[p['identity'] for p in definition['public_identities'] if private_key(private) in p['private_identities']]
-        profiles=[self.repo.resolve(p,private,canonical_private=True) for p in publics]
+        with self.repo.engine.connect() as c:
+            profiles=[self.repo.resolve(p,private,c,canonical_private=True) for p in publics]
         if private and any(private_key(private) in p['definition'].get('digest_identity_aliases',{})
                 or p['requested_private']!=p['canonical_private'] for p in profiles):
             # MAA identifies the real authentication IMPI. A bootstrap lookup
@@ -494,7 +502,8 @@ class CxService:
                 if not any(g['state'] in ('registered','unregistered') or g['pending'] for g in state['groups'].values()):
                     state.update(scscf=None,realm=None,peer=None)
             if typ!=0:
-                for state in states.values():self.repo.save(state,c)
+                records={p['record']['ims_subscriber_id']:p['record'] for p in profiles}
+                for ident,state in states.items():self.repo.save(state,c,records[ident])
         return code,payload,experimental
 
     def lir(self,avps):
@@ -502,7 +511,9 @@ class CxService:
         originating=originating_avp is not None
         if originating and self.integer(avps,633)!=0:
             raise CxError(5004,False,(633,VENDOR,originating_avp['misc_data']))
-        try:profile=self.repo.resolve(public)
+        try:
+            with self.repo.engine.connect() as c:
+                profile=self.repo.resolve(public,c=c);state=self.repo.resolved_state(profile,c)
         except CxError as error:
             # Distinct public user identities first, then PSIs (TS 29.228
             # Table 6.1.4.2: distinct identities take precedence over
@@ -511,7 +522,6 @@ class CxService:
             psi=self.repo.psi_find(public)
             if psi is None:raise
             return self.lir_psi(psi,originating)
-        with self.repo.engine.connect() as c:state=self.repo.state(profile,c)
         group=self.repo.group(state,profile['public']['set_id'])
         if group['state'] in ('registered','unregistered') and state['scscf']:return 2001,self.server(state['scscf']),False
         if originating or self.repo.terminating_unregistered_service(profile):

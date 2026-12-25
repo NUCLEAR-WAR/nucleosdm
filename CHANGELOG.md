@@ -14,6 +14,9 @@
   (TS 23.003 13.5): LIR returns the AS name for direct routing (TS 29.228
   6.1.4.1 step 2) and Wildcarded-Public-Identity; new table ims_cx_psi and
   provisioning route /provisioning/psi/.
+- Cx: about half the database queries per registration. A UAR or LIR needs one
+  query, and a phone that registers again with unchanged data causes no write.
+- HSS: the answer leaves before metrics and log lines go to Redis.
 
 No stable release is declared by this entry. The original fork is retained.
 

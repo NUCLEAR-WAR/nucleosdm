@@ -13,7 +13,7 @@ from pathlib import Path
 import json,re,uuid,hashlib,time
 import xml.etree.ElementTree as ET
 import jinja2
-from sqlalchemy import (MetaData,Table,Column,Integer,String,Text,DateTime,
+from sqlalchemy import (bindparam,MetaData,Table,Column,Integer,String,Text,DateTime,
                         ForeignKey,select,update,delete,inspect,func)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.dialects.mysql import VARCHAR
@@ -84,6 +84,11 @@ def private_key(identity):
     if not at or not user or not realm or ':' in user:raise ValueError('Private identity must be a full NAI')
     return user+'@'+realm.lower()
 
+class CxState(dict):
+    """The registration state of a subscription. stored is its row in the
+    database as it was read, or None without a row."""
+    stored=None
+
 class CxRepository:
     def __init__(self,database,config,root=None,initialize_schema=True):
         from database import IMS_SUBSCRIBER,SUBSCRIBER,AUC
@@ -138,6 +143,12 @@ class CxRepository:
             Column('reason',Text,nullable=False),
             Column('previous_state',Text,nullable=False),
             Column('created_at',DateTime,nullable=False))
+        # Built once: building a query takes longer than the database needs for it
+        self._provisioned=self.provisioned_query();self._ims_columns=[column.name for column in self.ims.c]
+        self._state=select(self.states).where(self.states.c.ims_subscriber_id==bindparam('ident'))
+        self._lock=select(self.ims.c.ims_subscriber_id).where(self.ims.c.ims_subscriber_id==bindparam('ident')).with_for_update()
+        self._save_state=update(self.states).where(self.states.c.ims_subscriber_id==bindparam('ident'))
+        self._save_record=update(self.ims).where(self.ims.c.ims_subscriber_id==bindparam('ident'))
         if not initialize_schema:return
         # Startup-only additive DDL, never a migration of provisioned identities.
         # The API, Diameter and HSS services start together, so with an empty
@@ -181,7 +192,7 @@ class CxRepository:
             try:
                 for ident in sorted(set(profile_ids)):
                     # Lock an existing parent even before its first runtime row exists.
-                    c.execute(select(self.ims.c.ims_subscriber_id).where(self.ims.c.ims_subscriber_id==ident).with_for_update()).first()
+                    c.execute(self._lock,{'ident':ident}).first()
                 yield c
                 c.commit()
             except BaseException:
@@ -276,6 +287,35 @@ class CxRepository:
     def definition(self,record,c):
         row=c.execute(select(self.profiles.c.definition).where(self.profiles.c.ims_subscriber_id==record['ims_subscriber_id'])).first()
         return self.validate_definition(json.loads(row[0]) if row else self.legacy_profile(record))
+
+    def provisioned_query(self):
+        """All that a Cx request needs of one explicitly provisioned identity:
+        the subscription with its definition, the subscription that owns the
+        private identity "private", the subscriber, and the registration state."""
+        asked=self.identities.alias('asked');states=self.states.c;ident=self.identities.c
+        owner=select(asked.c.ims_subscriber_id).where(
+            asked.c.identity==bindparam('private'),asked.c.kind=='private').scalar_subquery()
+        return (select(self.ims,self.profiles.c.definition.label('cx_definition'),owner.label('cx_private_owner'),
+                self.sub.c.subscriber_id.label('cx_subscriber'),self.sub.c.enabled.label('cx_enabled'),
+                *[column.label('cx_state_'+column.name) for column in states])
+            .select_from(self.identities
+                .join(self.ims,self.ims.c.ims_subscriber_id==ident.ims_subscriber_id)
+                .join(self.profiles,self.profiles.c.ims_subscriber_id==ident.ims_subscriber_id)
+                .outerjoin(self.sub,self.sub.c.imsi==self.ims.c.imsi)
+                .outerjoin(self.states,states.ims_subscriber_id==ident.ims_subscriber_id))
+            .where(ident.identity==bindparam('key'),ident.kind==bindparam('kind')))
+
+    def provisioned(self,key,kind,c,private=None):
+        """The record, the definition and the rest of provisioned_query() as a
+        dict: private_owner, subscriber, enabled, state (the row or None). None
+        for an identity that is not explicitly provisioned."""
+        row=c.execute(self._provisioned,{'key':key,'kind':kind,'private':private}).mappings().first()
+        if row is None:return None
+        record={column:row[column] for column in self._ims_columns}
+        state={column.name:row['cx_state_'+column.name] for column in self.states.c}
+        return record,self.validate_definition(json.loads(row['cx_definition'])),{
+            'private_owner':row['cx_private_owner'],'subscriber':row['cx_subscriber'] is not None,
+            'enabled':row['cx_enabled'],'state':state if state['ims_subscriber_id'] is not None else None}
 
     @staticmethod
     def validate_definition(definition,allow_partial_sets=False):
@@ -468,9 +508,8 @@ class CxRepository:
     def find(self,identity,kind,c):
         try:key=private_key(identity) if kind=='private' else public_key(identity)
         except ValueError:raise CxError(5001,reason='invalid_'+kind+'_identity_format')
-        explicit=c.execute(select(self.identities.c.ims_subscriber_id).where(self.identities.c.identity==key,self.identities.c.kind==kind)).first()
-        if explicit:
-            record=self.record(explicit[0],c);return record,self.definition(record,c)
+        explicit=self.provisioned(key,kind,c)
+        if explicit:return explicit[:2]
         matches=[]
         # Legacy transition: subscriptions without an explicit Cx profile are
         # found through their provisioned XML. Only those rows are read, in one
@@ -661,7 +700,11 @@ class CxRepository:
         if c is None:
             with self.engine.connect() as conn:
                 return self.resolve(public,private,conn,canonical_private)
-        record,d=self.find(public,'public',c)
+        details={}
+        try:explicit=self.provisioned(public_key(public),'public',c,private_key(private) if private is not None else None)
+        except ValueError:explicit=None  # find() names the invalid value
+        if explicit:record,d,details=explicit
+        else:record,d=self.find(public,'public',c)
         item=next(x for x in d['public_identities'] if x['identity']==public_key(public))
         requested=None;target=None
         if private is not None:
@@ -685,17 +728,31 @@ class CxRepository:
                     self.identities.c.identity==requested,self.identities.c.kind=='private')).first()
                 if other and other[0]!=record['ims_subscriber_id']:raise CxError(5002)
             if target not in item['private_identities']:raise CxError(5002)
-            private_record,_=self.find(target,'private',c)
-            if private_record['ims_subscriber_id']!=record['ims_subscriber_id']:raise CxError(5002)
+            # The first query has already named the owner of the requested identity.
+            owner=details.get('private_owner')
+            if target!=requested or owner is None:owner=self.find(target,'private',c)[0]['ims_subscriber_id']
+            if owner!=record['ims_subscriber_id']:raise CxError(5002)
         return {'record':record,'definition':d,'public':item,
                 'private':target if canonical_private else requested,
-                'canonical_private':target,'requested_private':requested}
+                'canonical_private':target,'requested_private':requested,'details':details}
+
+    def resolved_state(self,profile,c):
+        """The state as resolve() has read it, for a request that changes nothing.
+        A transaction has to read it after its lock, with state()."""
+        details=profile['details']
+        return self.state_of(profile,details['state'] if details else self.state_row(profile,c))
+
+    def state_row(self,profile,c):
+        return c.execute(self._state,{'ident':profile['record']['ims_subscriber_id']}).mappings().first()
 
     def state(self,profile,c):
+        return self.state_of(profile,self.state_row(profile,c))
+
+    def state_of(self,profile,row):
         ident=profile['record']['ims_subscriber_id']
-        row=c.execute(select(self.states).where(self.states.c.ims_subscriber_id==ident)).mappings().first()
         if row:
-            value=dict(row);value['groups']=json.loads(value.pop('groups_json'));return value
+            value=CxState(row);value.stored=dict(row)
+            value['groups']=json.loads(value.pop('groups_json'));return value
         record=profile['record'];registered=bool(record.get('scscf') and record.get('scscf_timestamp'))
         groups={}
         if registered:
@@ -733,8 +790,20 @@ class CxRepository:
     def group(state,set_id):
         return state['groups'].get(set_id,{'state':'not_registered','registered':[],'pending':[]})
 
-    def save(self,state,c):
-        state=deepcopy(state);ident=state['ims_subscriber_id'];now=datetime.now(timezone.utc).replace(tzinfo=None)
+    def is_saved(self,state,record):
+        """True when the state and its copy in the IMS record are in the database
+        already. A phone that registers again usually changes nothing."""
+        stored=getattr(state,'stored',None)
+        if not stored or not stored['registered_at'] or not any(g['registered'] for g in state['groups'].values()):return False
+        mirror={'scscf':'scscf','realm':'scscf_realm','peer':'scscf_peer','registered_at':'scscf_timestamp'}
+        return (all(state.get(name)==stored[name]==record.get(column) for name,column in mirror.items())
+                and json.loads(stored['groups_json'])==state['groups'])
+
+    def save(self,state,c,record=None):
+        """record is the IMS record as the request has read it. With it, nothing
+        is written when nothing changes."""
+        if record is not None and self.is_saved(state,record):return
+        state=deepcopy(dict(state));ident=state['ims_subscriber_id'];now=datetime.now(timezone.utc).replace(tzinfo=None)
         groups=state.pop('groups');state.update(groups_json=json.dumps(groups),updated_at=now)
         registered=any(g['registered'] for g in groups.values())
         if not registered:state['registered_at']=None
@@ -745,13 +814,13 @@ class CxRepository:
                          for g in groups.values()) and not state.get('scscf'))
         if empty:
             c.execute(delete(self.states).where(self.states.c.ims_subscriber_id==ident))
-        elif c.execute(select(self.states.c.ims_subscriber_id).where(self.states.c.ims_subscriber_id==ident)).first():
-            c.execute(update(self.states).where(self.states.c.ims_subscriber_id==ident).values(**state))
-        else:c.execute(self.states.insert().values(**state))
+        # rowcount is the number of rows found, also when nothing in them changes
+        elif not c.execute(self._save_state,dict(state,ident=ident)).rowcount:
+            c.execute(self.states.insert().values(**state))
         # Keep existing Admin/statistics/API consumers synchronized. Pending
         # authentication stores routing but never stamps a successful registration.
-        c.execute(update(self.ims).where(self.ims.c.ims_subscriber_id==ident).values(
-            scscf=state['scscf'],scscf_realm=state['realm'],scscf_peer=state['peer'],scscf_timestamp=state['registered_at']))
+        c.execute(self._save_record,dict(ident=ident,scscf=state['scscf'],scscf_realm=state['realm'],
+            scscf_peer=state['peer'],scscf_timestamp=state['registered_at']))
 
     def force_clear_registration(self, ident, operator, reason, audit_id):
         """Explicit administrative HSS-only cleanup; never contacts S-CSCF."""
