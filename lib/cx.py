@@ -3,7 +3,9 @@
 """Cx UAR/MAR/SAR/LIR procedures for provisioned distinct IMS user identities.
 
 Procedure baseline: TS 29.228/29.229 V18.0.0. Provisioning, authentication
-pending and successful registration are separate states. Optional restoration,
+pending and successful registration are separate states. S-CSCF restoration
+(TS 23.380 clause 4) is supported: the S-CSCF backs up path and contact of a
+registration here and gets them back after it has lost its data. Optional
 wildcarded public user identity, NASS/GIBA and WebRTC features are not
 advertised by this module. Public Service Identities (distinct and wildcarded)
 hosted directly at an AS are answered in LIR (TS 29.228 6.1.4.1 step 2); they
@@ -69,9 +71,12 @@ REQUEST_AVPS={
 # Cx features this HSS supports, by (Vendor-Id, Feature-List-ID).
 # TS 29.229 7.2.1 Table 7.2.1.1-1, Feature-List-ID 1: SiFC (bit 0),
 # AliasInd (bit 1), IMSRestorationInd (bit 2), P-CSCF-Restoration-mechanism
-# (bit 3). Supported: AliasInd.
+# (bit 3). Supported: AliasInd and IMSRestorationInd.
 ALIAS_IND=1<<1
-SUPPORTED_FEATURES={(VENDOR,1):ALIAS_IND}
+RESTORATION_IND=1<<2
+SUPPORTED_FEATURES={(VENDOR,1):ALIAS_IND|RESTORATION_IND}
+# The features a request of this HSS needs (PPR with alias groups)
+REQUIRED_FEATURES={(VENDOR,1):ALIAS_IND}
 
 class CxService:
     def __init__(self,diameter,config):
@@ -189,7 +194,7 @@ class CxService:
         features, without the M-bit; a request lists the features it needs,
         with the M-bit."""
         result=''
-        for (vendor,identifier),bits in sorted(SUPPORTED_FEATURES.items()):
+        for (vendor,identifier),bits in sorted((REQUIRED_FEATURES if mandatory else SUPPORTED_FEATURES).items()):
             children=(self.d.generate_avp(266,'40',f'{vendor:08x}')+
                       self.d.generate_vendor_avp(629,'80',VENDOR,f'{identifier:08x}')+
                       self.d.generate_vendor_avp(630,'80',VENDOR,f'{bits:08x}'))
@@ -430,12 +435,14 @@ class CxService:
             # This holds for a stored alias and for a lookup name derived from
             # the public identity alike.
             raise CxError(5002)
-        # Optional restoration/wildcard features are not negotiated or silently applied.
-        # SCSCF-Restoration-Info, Wildcarded-Public-Identity and SAR-Flags carry
-        # no M-bit: a receiver that does not implement them must not reject the
-        # request (TS 29.229 Table 6.3.0.1 NOTE 1a). They are ignored; 5011 is
-        # reserved for Supported-Features negotiation (TS 29.229 7.2.1). Nothing
-        # is stored for them and no restoration data is returned.
+        # Wildcarded-Public-Identity and SAR-Flags carry no M-bit: a receiver
+        # that does not implement them must not reject the request (TS 29.229
+        # Table 6.3.0.1 NOTE 1a). They are ignored; 5011 is reserved for
+        # Supported-Features negotiation (TS 29.229 7.2.1).
+        # SCSCF-Restoration-Info is used only with an S-CSCF that supports it.
+        restoration=bool(self.offered_features(avps)&RESTORATION_IND)
+        backup=self.one(avps,639,VENDOR,False) if restoration and typ in (1,2) else None
+        several=restoration and typ==1 and self.integer(avps,648,default=0)==1
         payload='';code=2001;experimental=False
         # TS 29.229 7.2.1 AliasInd: with an S-CSCF that supports it, every
         # Public User Identity carries its AliasIdentityGroupID (TS 29.228 7.7).
@@ -449,7 +456,7 @@ class CxService:
             if len(real_private)>1:
                 payload+=self.grouped(632,''.join(self.avp(1,x) for x in real_private))
         with self.repo.transaction([p['record']['ims_subscriber_id'] for p in profiles]) as c:
-            states={};seen=set()
+            states={};seen=set();restored=''  # set again when the transaction is repeated
             for profile in profiles:
                 ident=profile['record']['ims_subscriber_id'];set_id=profile['public']['set_id']
                 if (ident,set_id) in seen:continue
@@ -457,14 +464,28 @@ class CxService:
                 state=states.setdefault(ident,self.repo.state(profile,c));group=deepcopy(self.repo.group(state,set_id))
                 if typ==0:
                     if not sip_uri_equal(state['scscf'],server):raise CxError(5012,False)
+                    if restoration:restored+=self.restoration_info(group,profile['private'])
                     continue
                 if state['scscf'] and not sip_uri_equal(state['scscf'],server):raise CxError(5005,server_name=state['scscf'])
+                if restoration and typ==3 or several and profile['private'] in group.get('restoration',{}):
+                    # TS 23.380 4.3.2, 4.5.2 and 4.2.3, TS 29.228 6.1.2.1: the
+                    # S-CSCF has lost this registration. It gets the backup, and
+                    # nothing changes here.
+                    restored=self.restoration_info(group,profile['private'])
+                    if restored:code=5007;experimental=True;continue
                 if typ in (1,2):
                     private=profile['private'];group['state']='registered'
                     if private not in group['registered']:group['registered'].append(private)
                     group['pending']=[p for p in group['pending'] if p!=private]
                     known=group.setdefault('known_private',[])
                     if private not in known:known.append(private)
+                    # One set of data for each private identity, a new one replaces
+                    # it (TS 23.380 4.6.2). A registration without: the old contact
+                    # is no longer valid.
+                    saved=dict(group.pop('restoration',{}))
+                    if backup is not None:saved[private]=self.encode_received(backup)
+                    elif typ==1:saved.pop(private,None)
+                    if saved:group['restoration']=saved
                 elif typ==3:
                     chosen=private or self.repo.default_authentication_identity(profile)
                     group={'state':'unregistered','registered':[],'pending':[],'known_private':[chosen]}
@@ -488,6 +509,8 @@ class CxService:
                             group['pending']=[]
                             group['known_private']=[]
                     if typ in (6,7) and not keep:code=2004;experimental=True
+                    saved={name:data for name,data in group.pop('restoration',{}).items() if name in group['registered']}
+                    if saved:group['restoration']=saved
                 if typ in (1,2,3):
                     route=dict(scscf=server,realm=self.text(avps,296),
                                peer=self.text(avps,264)+';'+bytes.fromhex(self.d.OriginHost).decode())
@@ -504,7 +527,16 @@ class CxService:
             if typ!=0:
                 records={p['record']['ims_subscriber_id']:p['record'] for p in profiles}
                 for ident,state in states.items():self.repo.save(state,c,records[ident])
-        return code,payload,experimental
+        return code,payload+restored,experimental
+
+    @staticmethod
+    def restoration_info(group,private):
+        """The stored SCSCF-Restoration-Info AVPs, one for each private identity
+        that is registered (TS 23.380 4.3.2, 4.4.2), first the one of the request.
+        '' without a registration or without a backup."""
+        if group['state']!='registered':return ''
+        saved=group.get('restoration',{})
+        return ''.join(saved[name] for name in sorted(group['registered'],key=lambda name:name!=private) if name in saved)
 
     def lir(self,avps):
         public=self.text(avps,601,VENDOR);originating_avp=self.one(avps,633,VENDOR,False)

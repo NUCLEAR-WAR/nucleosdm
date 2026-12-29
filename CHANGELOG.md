@@ -17,6 +17,11 @@
 - Cx: about half the database queries per registration. A UAR or LIR needs one
   query, and a phone that registers again with unchanged data causes no write.
 - HSS: the answer leaves before metrics and log lines go to Redis.
+- Cx: S-CSCF restoration (TS 23.380 clause 4, TS 29.229 IMSRestorationInd). The
+  HSS stores the SCSCF-Restoration-Info of a registration for each private
+  identity and returns it to an S-CSCF that has lost its data: with the answer to
+  NO_ASSIGNMENT, and to UNREGISTERED_USER with DIAMETER_ERROR_IN_ASSIGNMENT_TYPE.
+  Only with an S-CSCF that lists the feature; the database schema is unchanged.
 
 No stable release is declared by this entry. The original fork is retained.
 

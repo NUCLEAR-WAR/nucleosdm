@@ -26,24 +26,24 @@ def listed(d,avps):
     return d.cx.offered_features(avps)
 
 
-@pytest.mark.parametrize('bit',[0,2,3])
+@pytest.mark.parametrize('bit',[0,3])
 def test_required_feature_is_answered_with_feature_unsupported(lab,bit):
     d,_=lab;before=snapshot(d)
     avps,_=request(d,300,extra=features(d,1<<bit));assert result(d,avps)==('experimental',5011)
-    assert listed(d,avps)==0b10  # the answer still lists what the HSS supports: AliasInd
+    assert listed(d,avps)==0b110  # the answer still lists what the HSS supports: AliasInd, IMSRestorationInd
     assert snapshot(d)==before
 
 
 def test_required_alias_ind_is_supported(lab):
     d,_=lab
     avps,_=request(d,300,extra=features(d,0b10));assert result(d,avps)==('experimental',2001)
-    assert listed(d,avps)==0b10
+    assert listed(d,avps)==0b110
 
 
 def test_offered_feature_without_m_bit_is_ignored(lab):
     d,_=lab
     avps,_=request(d,300,extra=features(d,0b1111,mandatory=False));assert result(d,avps)==('experimental',2001)
-    assert listed(d,avps)==0b10
+    assert listed(d,avps)==0b110
 
 
 def test_supported_features_without_any_feature_is_accepted(lab):
@@ -51,7 +51,7 @@ def test_supported_features_without_any_feature_is_accepted(lab):
     avps,_=request(d,300,extra=features(d,0));assert result(d,avps)==('experimental',2001)
     avps,_=mar(d);assert result(d,avps)==('base',2001)
     # Without Supported-Features in the request the answer lists them all.
-    assert listed(d,avps)==0b10
+    assert listed(d,avps)==0b110
 
 
 def test_supported_features_without_feature_list_is_missing_avp(lab):
